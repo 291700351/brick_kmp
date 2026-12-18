@@ -15,6 +15,8 @@ brick_foundation 基础设施：ApiResponse / AppException / ResultStatus / Exce
 
 brick_storage    存储层：KV 底座 + TTL JSON 缓存 + 内存 LRU（独立，不依赖 foundation）
                  给 brick_repo 的 cacheThenRemote 提供 fromCache / writeCache
+
+brick_ui         状态渲染层：ResultStatus 四态 + 提示条 + 下拉刷新（只依赖 foundation）
 ```
 
 **一句话规则：`ResultStatus<T>` 是唯一状态类型，页面直接消费 `StateFlow<ResultStatus<T>>`。**
