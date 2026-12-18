@@ -49,6 +49,15 @@ jobs:
       - name: Publish to local repo
         run: ./gradlew publish --stacktrace
 
+      # 源码包是 Maven Central 的硬要求，漏了会在上传时被驳回
+      - name: 校验源码包
+        run: |
+          set -e
+          for m in brick-foundation brick-network brick-repo brick-vm brick-storage brick-ui brick-page; do
+            ls build/maven-repo/io/github/lee/brick/kmp/"$m"/*/*-sources.jar > /dev/null \
+              || { echo "缺少源码包: $m"; exit 1; }
+          done
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4

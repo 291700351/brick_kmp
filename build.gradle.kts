@@ -35,7 +35,20 @@ subprojects {
                     name = "localBuild"
                     url = rootProject.layout.buildDirectory.dir("maven-repo").get().asFile.toURI()
                 }
-                // 要发 Maven Central 时在这里换成 Sonatype 仓库 + 凭证，别把 token 写进仓库
+                // 远程仓库按需开启，凭证一律走属性/环境变量，绝不进仓库：
+                //   ./gradlew publish -Pbrick.repo.url=https://maven.pkg.github.com/OWNER/REPO \
+                //       -Pbrick.repo.username=... -Pbrick.repo.password=$TOKEN
+                val remote = providers.gradleProperty("brick.repo.url").orNull
+                if (remote != null) {
+                    maven {
+                        name = "remote"
+                        url = uri(remote)
+                        credentials {
+                            username = providers.gradleProperty("brick.repo.username").orNull
+                            password = providers.gradleProperty("brick.repo.password").orNull
+                        }
+                    }
+                }
             }
             publications.withType<MavenPublication>().configureEach {
                 artifactId = artifactId?.replace(name, artifactName)

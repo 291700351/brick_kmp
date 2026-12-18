@@ -12,6 +12,8 @@ kotlin {
     iosArm64()
     iosSimulatorArm64()
     jvm {
+        // Maven Central 要求每个 JVM 产物带源码包
+        withSourcesJar()
         compilerOptions {
             jvmTarget = JvmTarget.JVM_11
         }
@@ -49,7 +51,8 @@ kotlin {
         webMain.dependencies {
             // localStorage 在 js 和 wasmJs 上的统一入口（kotlinx.browser.localStorage）。
             // 注意不是 kotlin-wrappers 的 kotlin-browser：那个只有 Web IDL 类型，没有 localStorage 访问器。
-            api(libs.kotlinx.browser)
+            // 只有 LocalStorageStore 用，公共 API 是 KeyValueStore
+            implementation(libs.kotlinx.browser)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

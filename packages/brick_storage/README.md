@@ -130,3 +130,18 @@ import kotlinx.browser.localStorage   // external val localStorage: Storage
 - `FileStoreTest`(6)：真磁盘往返、原子替换不留临时文件、危险字符 key 不撞名、超长 key 走哈希、`clear`
 
 android / ios 的 `actual` 在 Linux 上无法编译，需要本机 sync 一次。
+
+## 已知限制：JsonCache 没有容量上限
+
+`JsonCache` 只有 TTL，没有条数/字节上限，也没有淘汰。**TTL 只保证"读到的数据不旧"，不保证"占用的空间不涨"**：
+过期条目只有被读到才会清掉，没人读就一直躺在磁盘上。
+
+实际影响取决于你建多少个实例：
+
+- **静态 key（推荐）**：`JsonCache(store, serializer, key = "orders")`，实例数等于业务里写死的缓存名，通常十几个，上限天然有界
+- **动态 key（危险）**：`key = "order_$id"`，每来一条数据就多一个 key，长期运行磁盘持续增长且永不回收
+
+需要按 id 缓存，用 `MemoryCache`（有 LRU 容量），或者自己按业务维度维护清理。
+`--prune` 之类的批量清理需要一个能枚举 key 的 `KeyValueStore`，当前接口没有 `keys()`，是有意留的坑：
+四个平台枚举 key 的成本和行为差异很大（`NSUserDefaults` 全量字典、`localStorage` 全量遍历），
+真要做批量淘汰时再加一个独立的接口，别把 `keys()` 塞进 `KeyValueStore`。

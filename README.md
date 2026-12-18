@@ -102,6 +102,44 @@ fun OrderScreen(vm: OrderViewModel) {
 `build/maven-repo`；要发 Maven Central，在根 `build.gradle.kts` 的 `repositories` 里
 换成 Sonatype 地址 + 凭证，别把 token 提交进仓库。
 
+远程仓库按需开启，凭证一律走属性：
+
+```bash
+./gradlew publish \
+  -Pbrick.repo.url=https://maven.pkg.github.com/OWNER/REPO \
+  -Pbrick.repo.username=<user> \
+  -Pbrick.repo.password=$TOKEN
+```
+
+每个 JVM 产物都会带 `-sources.jar`（Central 的硬要求）。
+
+### 兼容矩阵
+
+| 项 | 版本 |
+|---|---|
+| Kotlin | 2.5.0 |
+| Gradle | 9.9.4（wrapper） |
+| 构建 JDK | 17 |
+| Ktor | 3.6.3 |
+| kotlinx-coroutines | 1.11.0 |
+| kotlinx-serialization | 1.13.0 |
+| Compose Multiplatform | 1.13.0 |
+| JetBrains Lifecycle | 2.11.0 |
+| AGP / compileSdk / minSdk | 9.5.0 / 37 / 24 |
+
+目标平台：`android`、`jvm`、`js(browser)`、`wasmJs(browser)`、`iosArm64`、`iosSimulatorArm64`。
+**没有 `iosX64`**——`org.jetbrains.androidx.lifecycle` 的 iosX64 变体在 Maven 是 404，
+Intel 模拟器用户用不了。
+
+### 依赖策略
+
+**只有类型出现在公共签名里的依赖才是 `api`**，其余一律 `implementation`：
+
+- `api`：Ktor `HttpClient`（`brickDefaults` 的参数、`apiCall` 的接收者）、`kotlinx.serialization.json`（`BrickJson` 暴露 `Json`）、Compose、`lifecycle-viewmodel`、`kotlinx-coroutines`
+- `implementation`：`ktor-client-content-negotiation`、`ktor-serialization-kotlinx-json`（只在 `brickDefaults()` 内部 `install`）、`kotlinx-browser`（只有 `LocalStorageStore` 用）
+
+要调版本就在 App 侧用 `resolutionStrategy` / constraint 覆盖，别来改库。
+
 * [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
   you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
 

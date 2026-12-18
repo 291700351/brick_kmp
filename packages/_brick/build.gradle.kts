@@ -15,7 +15,10 @@ kotlin {
 
     iosArm64()
     iosSimulatorArm64()
-    jvm()
+    jvm {
+        // Maven Central 要求每个 JVM 产物带源码包
+        withSourcesJar()
+    }
     js {
         browser()
     }

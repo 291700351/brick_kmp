@@ -12,7 +12,10 @@ kotlin {
 
     iosArm64()
     iosSimulatorArm64()
-    jvm()
+    jvm {
+        // Maven Central 要求每个 JVM 产物带源码包
+        withSourcesJar()
+    }
     js {
         browser()
     }
@@ -42,8 +45,9 @@ kotlin {
             // put your Multiplatform dependencies here
             api(project(":brick_foundation"))
             api(libs.ktor.client.core)
-            api(libs.ktor.client.content.negotiation)
-            api(libs.ktor.serialization.kotlinx.json)
+            // 只在 brickDefaults() 内部 install，公共签名里没有，降到 implementation
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.serialization.kotlinx.json)
             api(libs.kotlinx.serialization.json)
         }
         commonTest.dependencies {
