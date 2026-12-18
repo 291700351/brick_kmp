@@ -14,13 +14,13 @@ import kotlinx.coroutines.flow.asStateFlow
  * 否则列表会闪一下空白。刷新失败时保留已有数据，把错误挂到 Success.warning 上，
  * UI 表现为"旧数据 + 顶部提示条"。
  */
-abstract class RefreshViewModel<T> : BaseViewModel() {
+abstract class RefreshViewModel<T> : BaseViewModel(), StatusSource<T> {
 
     private val _state = MutableStateFlow<ResultStatus<T>>(ResultStatus.Loading)
-    val state: StateFlow<ResultStatus<T>> = _state.asStateFlow()
+    override val state: StateFlow<ResultStatus<T>> = _state.asStateFlow()
 
     private val _refreshing = MutableStateFlow(false)
-    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+    override val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
     private var job: Job? = null
 
@@ -37,7 +37,7 @@ abstract class RefreshViewModel<T> : BaseViewModel() {
     }
 
     /** 下拉刷新 / 顶部重试：保留当前数据，只用 refreshing 表示进行中。 */
-    fun refresh() {
+    override fun refresh() {
         job?.cancel()
         job = launchSafe {
             _refreshing.value = true
@@ -66,5 +66,10 @@ abstract class RefreshViewModel<T> : BaseViewModel() {
     /** 供子类在本地乐观更新（点赞、删除后即时改列表）时用。 */
     protected fun updateState(transform: (ResultStatus<T>) -> ResultStatus<T>) {
         _state.value = transform(_state.value)
+    }
+
+    /** 关掉顶部提示条：只清 warning，数据和滚动位置都不动。 */
+    override fun dismissWarning() {
+        updateState { if (it is ResultStatus.Success) it.copy(warning = null) else it }
     }
 }

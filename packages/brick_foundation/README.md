@@ -136,3 +136,12 @@ inline fun <T, R> ResultStatus<T>.mapData(transform: (T) -> R): ResultStatus<R>
 ```bash
 ./gradlew :brick_foundation:compileKotlinJvm
 ```
+
+## `LoadMoreState`（分页状态）
+
+`Idle` / `Loading` / `End` / `Error(message)` 四态，和 `ResultStatus` 是两件事：
+
+- 首屏失败 → `ResultStatus.Failure`，整屏错误页
+- 第二页失败 → `LoadMoreState.Error`，**列表照常显示**，只在底部给重试
+
+放在这里而不是 UI 层，是因为 `brick_vm.PagingViewModel` 产出它、`brick_page.PagingList` 消费它。

@@ -14,7 +14,7 @@ import io.github.lee.brick.kmp.ui.DefaultFailure
 import io.github.lee.brick.kmp.ui.DefaultLoading
 import io.github.lee.brick.kmp.ui.RefreshableStatusContent
 import io.github.lee.brick.kmp.ui.StatusBanner
-import io.github.lee.brick.kmp.vm.RefreshViewModel
+import io.github.lee.brick.kmp.vm.StatusSource
 
 /**
  * 一屏的标准骨架：顶部提示条 + 四态 + 下拉刷新。
@@ -26,27 +26,22 @@ import io.github.lee.brick.kmp.vm.RefreshViewModel
  * @Composable
  * fun OrderScreen(vm: OrderViewModel, onOpenDetail: (String) -> Unit) {
  *     OnEvents(vm.events) { event -> when (event) { ... } }
- *     PageContent(vm = vm) { page ->
- *         PagingList(page.items, vm.loadMore, vm::loadMore, key = { it.id }) { OrderRow(it) }
- *     }
+ *     PagingPage(vm) { order -> OrderRow(order) }
  * }
  * ```
  *
  * 两种重载：
- * - [PageContent] `(vm = ...)`：给 `RefreshViewModel` 子类用，VM 在页面手里，最省事
+ * - [PageContent] `(vm = ...)`：收任何 `StatusSource`（`RefreshViewModel` / `PagingViewModel` / 自己实现的）
  * - 同名的 values 版：只收 `ResultStatus` 和几个回调，给直接用原生 `ViewModel` 的页面
  *
- * @param onDismissWarning 提示条的关闭回调。`RefreshViewModel` 没有清 warning 的入口，
- *   实现里通常这样接：
- *   ```kotlin
- *   fun dismissWarning() = updateState {
- *       if (it is ResultStatus.Success) it.copy(warning = null) else it
- *   }
- *   ```
+ * 列表页用 `PagingPage`，它把 `PageContent` + `PagingList` 也拼好了。
+ *
+ * @param onDismissWarning 提示条的关闭回调。`RefreshViewModel` / `PagingViewModel` 都实现了
+ *   `dismissWarning()`，直接传 `vm::dismissWarning` 即可。
  */
 @Composable
 fun <T> PageContent(
-    vm: RefreshViewModel<T>,
+    vm: StatusSource<T>,
     modifier: Modifier = Modifier,
     onDismissWarning: () -> Unit = {},
     loading: @Composable () -> Unit = { DefaultLoading() },

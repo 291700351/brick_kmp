@@ -1,3 +1,8 @@
+// 新模块模板：复制整个目录，改名后必须改这 4 处
+//   1. 目录名 packages/_xxx -> packages/brick_xxx
+//   2. 下面的 android { namespace = ... }
+//   3. src/ 下的包路径 io/github/lee/brick/kmp/xxx
+//   4. 追加一个 README.md（参考 brick_repo/README.md 的结构）
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -18,7 +23,7 @@ kotlin {
         browser()
     }
     android {
-        namespace = "io.github.lee.brick.kmp."
+        namespace = "io.github.lee.brick.kmp.placeholder"
         compileSdk {
             version = release(libs.versions.android.compileSdk.get().toInt()) {
                 minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()

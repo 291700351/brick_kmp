@@ -88,6 +88,72 @@ class OrderListVm(private val repo: OrderRepo) : RefreshViewModel<List<Order>>()
 
 `load()` 和 `refresh()` 都会 `job?.cancel()`，连点两次不会发两个请求。
 
+## StatusSource
+
+界面组件（如 `brick_page` 的 `PageContent`）只依赖这个 4 成员接口，不依赖具体基类：
+
+```kotlin
+interface StatusSource<T> {
+    val state: StateFlow<ResultStatus<T>>
+    val refreshing: StateFlow<Boolean>
+    fun refresh()
+    fun dismissWarning() {}
+}
+```
+
+`RefreshViewModel` 和 `PagingViewModel` 都实现了它。页面若直接用原生 `ViewModel`，
+自己实现这三个成员（`dismissWarning` 有默认实现可不管）同样能被 `PageContent` 接住。
+
+`dismissWarning()` 只清 `Success.warning`，数据和滚动位置都不动——顶部提示条关闭时用它，
+不要重新 fetch。
+
+## PagingViewModel
+
+列表页基类：首载、下拉刷新、触底加载、去重、到底了。
+
+状态分两根轴，**不要合成一个**：
+
+| 轴 | 类型 | 管什么 |
+|---|---|---|
+| 首屏 | `StateFlow<ResultStatus<List<T>>>` | 有没有数据、首屏失败整屏错误页 |
+| 底部 | `StateFlow<LoadMoreState>` | 能不能再要一页、第二页失败只在底部提示 |
+
+第二页失败**不动已加载的列表**。否则用户翻到第 5 页、第 6 页失败，整屏变错误页，得从头再翻。
+
+```kotlin
+class OrderViewModel(private val repo: OrderRepo) : PagingViewModel<Order>() {
+    private var cursor: String? = null
+
+    override suspend fun fetchFirst(): ResultStatus<List<Order>> {
+        cursor = null                                   // 必须重置，否则刷新会接着老游标走
+        return repo.page(cursor).also { cursor = it.cursorOrNull() }.mapData { it.items }
+    }
+
+    override suspend fun fetchNext(): ResultStatus<List<Order>> {
+        val c = cursor ?: return ResultStatus.Empty      // 契约：没有下一页返回 Empty
+        return repo.page(c).also { cursor = it.cursorOrNull() }.mapData { it.items }
+    }
+
+    override fun keyOf(item: Order): Any = item.id      // 开着去重
+}
+```
+
+**契约：没有下一页时 `fetchNext()` 返回 `ResultStatus.Empty`**，不要返回 `Success(emptyList())`。
+两者都能让列表停下，但 `Empty` 语义清楚，也不会在 UI 上闪一帧空态。
+
+`loadMore()` 第一行是**同步**守卫：
+
+```kotlin
+if (_loadMore.value !is LoadMoreState.Idle) return
+_loadMore.value = LoadMoreState.Loading
+```
+
+UI 的触底检测在一次滚动里会连发多次回调。守卫放进协程（异步切状态）等于没放——
+中间那一段状态还是 `Idle`，照样打出多个请求。
+
+`keyOf(item)` 返回稳定 id 就开启去重（同一 item 回来两次会让 `LazyColumn` 的 key 冲突直接崩）；
+返回 null 表示不去重（时间线这类允许重复的场景）。整页都是重复数据时会自动置 `End`，不会无限请求。
+
 ## 平台注意事项
 
 **JVM 桌面**：`viewModelScope` 走 `Dispatchers.Main`，桌面没有默认实现，会报
@@ -125,5 +191,10 @@ Apple Silicon 上用 `iosSimulatorArm64` 跑模拟器，Intel 模拟器已无支
 ./gradlew :brick_vm:jvmTest
 ```
 
-7 个用例：首载 `Loading → Success`、刷新不闪屏、刷新失败保留数据挂 warning、
-空态刷新失败暴露 Failure、重复 `load` 只发一次请求、`collectFrom` 跟随 Flow、乐观更新。
+17 个用例：
+
+- `RefreshViewModelTest`（7）：首载 `Loading → Success`、刷新不闪屏、刷新失败保留数据挂 warning、
+  空态刷新失败暴露 Failure、重复 `load` 只发一次请求、`collectFrom` 跟随 Flow、乐观更新
+- `PagingViewModelTest`（10）：首载先 Loading、加载更多追加、加载中重复调用被丢弃、
+  `Empty` 置 End、第二页失败保留列表、重复 key 过滤、整页重复停手、刷新失败挂 warning、
+  刷新复位底部状态、`dismissWarning` 只清提示条

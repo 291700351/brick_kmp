@@ -23,27 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.lee.brick.kmp.foundation.LoadMoreState
 import kotlinx.coroutines.flow.distinctUntilChanged
-
-/**
- * 触底加载的三种非空闲态。
- *
- * 和 `brick_repo` 的 `Page.nextCursor` 对应：`hasMore == false` 时置 [End]，别让列表无限空转。
- */
-sealed interface LoadMoreState {
-
-    /** 可以加载下一页。只有这个状态下才会触发 [PagingList] 的 `onLoadMore`。 */
-    data object Idle : LoadMoreState
-
-    /** 正在加载下一页，底部显示转圈。 */
-    data object Loading : LoadMoreState
-
-    /** 全部加载完了，底部显示"没有更多了"。 */
-    data object End : LoadMoreState
-
-    /** 加载下一页失败，底部给出错误和重试按钮；**已有列表不动**。 */
-    data class Error(val message: String) : LoadMoreState
-}
 
 /**
  * 分页列表：一个 `LazyColumn` + 底部状态栏 + 触底自动加载。

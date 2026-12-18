@@ -30,6 +30,8 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 | `brick_repo`       | Repository 基类、重试、SWR 缓存、并发合并、分页             | [README](./packages/brick_repo/README.md)       |
 | `brick_vm`         | 原生 ViewModel 薄封装、单数据源页面基类                     | [README](./packages/brick_vm/README.md)         |
 | `brick_storage`    | KV 底座、TTL JSON 缓存、LRU                                 | [README](./packages/brick_storage/README.md)    |
+| `brick_ui`         | 四态渲染、warning 提示条、下拉刷新容器                      | [README](./packages/brick_ui/README.md)         |
+| `brick_page`       | 一次性事件、触底分页、一屏拼装                              | [README](./packages/brick_page/README.md)       |
 
 错误码三段式（详见 foundation README）：
 
@@ -39,14 +41,66 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 | `-599..-100` | 传输层，值 = `-HTTP 状态码`（401 → `-401`）                          |
 | `-1..-5`     | SDK 内部码：UNKNOWN / SERIALIZATION / NETWORK / TIMEOUT / EMPTY_BODY |
 
-基础库测试：
+基础库测试（132 个用例）：
 
 ```bash
+./gradlew :brick_foundation:jvmTest
 ./gradlew :brick_network:jvmTest
 ./gradlew :brick_repo:jvmTest
 ./gradlew :brick_vm:jvmTest
 ./gradlew :brick_storage:jvmTest
+./gradlew :brick_page:jvmTest
 ```
+
+### 5 分钟上手
+
+发布到本地仓库，先确认能当依赖用：
+
+```bash
+./gradlew publish        # 产物在 build/maven-repo
+```
+
+消费端 `settings.gradle.kts`：
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        maven { url = uri("/path/to/BrickKMP/build/maven-repo") }
+    }
+}
+```
+
+坐标（**产物名是连字符，源码目录是下划线**，这是 KMP 发布约定，别写成 `brick_foundation`）：
+
+```kotlin
+implementation("io.github.lee.brick.kmp:brick-foundation:0.1.0")
+implementation("io.github.lee.brick.kmp:brick-page:0.1.0")   // 会带出 ui / vm / foundation
+implementation("io.github.lee.brick.kmp:brick-repo:0.1.0")
+implementation("io.github.lee.brick.kmp:brick-network:0.1.0")
+implementation("io.github.lee.brick.kmp:brick-storage:0.1.0")
+```
+
+最小一屏：
+
+```kotlin
+class OrderViewModel(private val repo: OrderRepo) : RefreshViewModel<List<Order>>() {
+    init { load() }
+    override suspend fun fetch(): ResultStatus<List<Order>> = repo.orders()
+}
+
+@Composable
+fun OrderScreen(vm: OrderViewModel) {
+    PageContent(vm) { orders -> OrderList(orders) }
+}
+```
+
+列表页把 `PageContent` 换成 `PagingPage`、VM 换成 `PagingViewModel`，其余不用改。
+
+### 发布
+
+版本号只有一处：`gradle.properties` 的 `brick.version`。`./gradlew publish` 出到
+`build/maven-repo`；要发 Maven Central，在根 `build.gradle.kts` 的 `repositories` 里
+换成 Sonatype 地址 + 凭证，别把 token 提交进仓库。
 
 * [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
   you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.

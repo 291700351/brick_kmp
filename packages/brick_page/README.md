@@ -27,38 +27,36 @@ fun OrderScreen(vm: OrderViewModel, onOpenDetail: (String) -> Unit) {
             is OrderEvent.Toast -> toast(event.text)
         }
     }
-    PageContent(vm = vm, onDismissWarning = vm::dismissWarning) { page ->
-        PagingList(
-            items = page.items,
-            loadMore = vm.loadMore,
-            onLoadMore = vm::loadMore,
-            key = { it.id },
-        ) { OrderRow(it) }
-    }
+    PagingPage(vm) { order -> OrderRow(order) }
 }
 ```
 
-VM 侧：
+VM 侧现在只需要两个取数方法，分页状态机在 `PagingViewModel` 里：
 
 ```kotlin
-class OrderViewModel(private val repo: OrderRepo) : RefreshViewModel<Page<Order>>() {
+class OrderViewModel(private val repo: OrderRepo) : PagingViewModel<Order>() {
     private val _events = EventChannel<OrderEvent>()
     val events: Flow<OrderEvent> = _events.events
 
-    override suspend fun fetch(): ResultStatus<Page<Order>> = repo.list()
+    private var cursor: String? = null
 
-    var loadMore: LoadMoreState by mutableStateOf(LoadMoreState.Idle)
-        private set
-
-    fun loadMore() { /* 见下方"分页的坑" */ }
-
-    fun dismissWarning() = updateState {
-        if (it is ResultStatus.Success) it.copy(warning = null) else it
+    override suspend fun fetchFirst(): ResultStatus<List<Order>> {
+        cursor = null                                   // 刷新必须重置游标
+        return repo.page(cursor).also { cursor = it.cursorOrNull() }.mapData { it.items }
     }
+
+    override suspend fun fetchNext(): ResultStatus<List<Order>> {
+        val c = cursor ?: return ResultStatus.Empty      // 到底了
+        return repo.page(c).also { cursor = it.cursorOrNull() }.mapData { it.items }
+    }
+
+    override fun keyOf(item: Order): Any = item.id
 
     override fun onCleared() = _events.close()
 }
 ```
+
+不是列表页就把 `PagingPage` 换成 `PageContent(vm)`，VM 换成 `RefreshViewModel`。
 
 ## 决策一：事件用 Channel，不用 SharedFlow
 
@@ -72,6 +70,9 @@ VM 发出的"跳登录页"就这么消失了——这种 bug 只在慢设备上�
 不该反过来把 VM 拖住，返回 `false` 就够了。
 
 ## 决策二：`LoadMoreState` 是独立类型，不塞进 `ResultStatus`
+
+它定义在 `brick_foundation`（不在本模块）：`brick_vm` 的 `PagingViewModel` 要产出它，
+`brick_page` 的 `PagingList` 要消费它，两边都得认识同一个类型，只有 foundation 能同时被两边依赖。
 
 首屏的"有没有数据"和列表底部的"能不能再要一页"是两件事：
 
@@ -89,6 +90,9 @@ scope、SavedStateHandle，`brick_page` 会立刻变成半个 DI 框架。
 导航同理：库不认识路由表，跳转以 `onEvent` 回调交回 App。
 
 ## 分页的坑
+
+**用 `PagingViewModel` 时下面这些都由基类处理了**（守卫、去重、到底、第二页失败保留列表）。
+手写分页逻辑时才需要自己盯：
 
 **触底会连发多次。** 滚动到底时可见项变更会连续触发，不加 `LoadMoreState.Idle` 守卫，
 一次滚动能打出五六个请求。`PagingList` 内部已经守着，但你的 `onLoadMore` 必须**同步**
@@ -123,6 +127,8 @@ fun loadMore() {
 ./gradlew :brick_page:jvmTest :brick_page:compileKotlinJs :brick_page:compileKotlinWasmJs
 ```
 
-`EventChannelTest` 5 个用例覆盖：无订阅者时缓冲、顺序与重复保留、单次消费、关闭后 `send` 返回 false、
-关闭后仍能排空缓冲。`PagingList` 与 `PageContent` 依赖 Compose 布局与 `Snapshot`，
-无显示环境验不出来，需本机跑。
+`EventChannelTest` 5 个用例：无订阅者时缓冲、顺序与重复保留、单次消费、关闭后 `send` 返回 false、
+关闭后仍能排空缓冲。
+
+`PagingList` / `PageContent` / `PagingPage` 依赖 Compose 布局与 Snapshot，无显示环境验不出来，需本机跑。
+它们背后的状态机由 `brick_vm` 的 `PagingViewModelTest`（10 个用例）覆盖。
