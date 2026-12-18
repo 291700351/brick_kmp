@@ -10,7 +10,6 @@ plugins {
 kotlin {
     jvmToolchain(17)
 
-    iosX64()
     iosArm64()
     iosSimulatorArm64()
     jvm()
@@ -49,6 +48,8 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
         }
     }
 }

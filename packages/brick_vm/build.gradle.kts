@@ -8,7 +8,6 @@ plugins {
 kotlin {
     jvmToolchain(17)
 
-    iosX64()
     iosArm64()
     iosSimulatorArm64()
     jvm {
@@ -46,6 +45,8 @@ kotlin {
             api(project(":brick_foundation"))
             // 原生 ViewModel 的 KMP 版；注意是 org.jetbrains.androidx，不是 androidx.lifecycle
             api(libs.jetbrains.lifecycle.viewmodel)
+            // BaseViewModel 直接用 Flow/stateIn/launch，brick_foundation 不导出 coroutines，必须自己声明
+            api(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

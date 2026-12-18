@@ -1,0 +1,133 @@
+# brick_network
+
+Ktor 封装层。只做四件事：统一客户端配置、发请求、解信封、把 HTTP 失败翻译成负数码。
+依赖 `brick_foundation` + Ktor（core / content-negotiation / json），不涉及业务。
+
+## 文件构成
+
+| 文件 | 内容 |
+|---|---|
+| `HttpClients.kt` | `HttpClientConfig.brickDefaults()`：超时 + JSON + `expectSuccess = false` |
+| `ApiCall.kt` | `requireHttpSuccess()`、`apiCall`、`apiOk`、`apiValue` |
+| `BrickJson.kt` | 全局 `Json` 配置、`AppException.isHttpError` / `httpStatus`、HTTP 中文文案 |
+| `KtorExceptionMapper.kt` | 三种超时 → `TIMEOUT`，其余交给 `DefaultExceptionMapper` |
+
+## 客户端配置
+
+引擎由各端自己选，配置共用：
+
+```kotlin
+val client = HttpClient(Darwin) { brickDefaults() }     // iOS
+val client = HttpClient(OkHttp) { brickDefaults() }     // Android
+val client = HttpClient(Js)     { brickDefaults() }     // Web
+```
+
+```kotlin
+fun HttpClientConfig<*>.brickDefaults(
+    json: Json = BrickJson,
+    requestTimeoutMillis: Long = 15_000L,
+    connectTimeoutMillis: Long = 10_000L,
+    socketTimeoutMillis: Long = 15_000L,
+)
+```
+
+`expectSuccess = false` 是刻意的：要让 Ktor 把 4xx/5xx 正常返回给我们，
+才能读出响应体里的 `msg` 并翻译成 `-HTTP 状态码`。设成 `true` 会抛 `ClientRequestException`，
+拿不到后端提示语，也分不清"登录失效"和"接口不存在"。
+
+`BrickJson`：
+
+```kotlin
+val BrickJson = Json {
+    ignoreUnknownKeys = true    // 后端加字段不炸客户端
+    isLenient = true
+    explicitNulls = false
+    coerceInputValues = true    // null 值落到有默认值的非空字段时用默认值
+}
+```
+
+## 三个入口，按接口形态选
+
+### `apiCall`：标准信封接口
+
+```kotlin
+val envelope: ApiResponse<Order> = client.apiCall<Order> {
+    url("https://api.test/orders/1")
+    method = HttpMethod.Get
+}
+// envelope.code / envelope.message / envelope.data
+```
+
+- 非 2xx → 抛 `AppException(-状态码, 后端msg ?: 中文默认文案)`
+- 2xx 但空体 → `AppException(EMPTY_BODY)`
+- 2xx 但结构不符（比如网关返回 HTML）→ `AppException(SERIALIZATION)`
+- **业务码 != 0 不抛异常**，原样返回给调用方判断——那是"接口成功返回了失败结果"
+
+### `apiOk`：写操作
+
+```kotlin
+client.apiOk { url(...); method = HttpMethod.Post; setBody(form) }
+```
+
+HTTP 2xx 且 `code == 0` 即成功，忽略 `data`；`204 No Content` 直接通过。
+业务码非 0 抛 `AppException(code, msg)`。
+
+### `apiValue`：裸值接口
+
+```kotlin
+val list: List<Item> = client.apiValue { url(...) }   // 第三方接口、静态 JSON、数组响应
+```
+
+不套信封，直接反序列化成 `T`。
+
+## 为什么不用 `response.body<ApiResponse<T>>()`
+
+Ktor 那条路在遇到 HTML 网关页或空响应体时只会抛 `NoTransformationFoundException`，
+分不清"空体"还是"格式错误"，也读不到非 2xx 响应里的 `msg`。所以这里统一
+`bodyAsText()` + `BrickJson.decodeFromString` 手工解码，每种失败都给一个明确的 `ErrorCode`。
+
+代价是需要 `reified`，这也是 `brick_repo` 里不做 `NetworkRepository` 基类的原因
+（`inline` 函数不能在 `protected fun <T>` 里中转，否则 `reified` 丢失）。
+
+## KtorExceptionMapper：顺序很重要
+
+```kotlin
+object KtorExceptionMapper : ExceptionMapper {
+    override fun map(t: Throwable): AppException = when (t) {
+        is HttpRequestTimeoutException -> AppException(ErrorCode.TIMEOUT, ...)
+        is ConnectTimeoutException     -> AppException(ErrorCode.TIMEOUT, ...)
+        is SocketTimeoutException      -> AppException(ErrorCode.TIMEOUT, ...)
+        else -> DefaultExceptionMapper.map(t)
+    }
+}
+```
+
+这三种超时**全都继承 `IOException`**。如果先交给 `DefaultExceptionMapper`，
+会被 `is IOException` 分支吞成 `NETWORK(-3)`，重试策略的判断就错了。
+所以必须先在这里翻译成 `TIMEOUT(-4)`。
+
+## 错误码
+
+| 情况 | code |
+|---|---|
+| 非 2xx | `-HTTP 状态码`（401 → `-401`），区间 `-599..-100` |
+| 业务失败（2xx 但 code != 0） | 正数业务码 |
+| 空体 / 结构不符 | `-5` / `-2` |
+| 超时 / 网络 | `-4` / `-3` |
+
+便捷判断（`BrickJson.kt`）：
+
+```kotlin
+val AppException.isHttpError: Boolean      // code in -599..-100
+val AppException.httpStatus: Int?          // 取回原始 HTTP 状态码，业务码返回 null
+```
+
+## 测试
+
+```bash
+./gradlew :brick_network:jvmTest
+```
+
+14 个用例，全部用 `MockEngine`，不需要真网络：信封解码、业务码不抛异常、
+`-401` 负数码、后端 `msg` 优先、HTML 网关页、空体、缺 `code` 字段、
+`apiOk` 的 204 / 业务码拒绝 / 非 JSON、`apiValue` 裸数组 / 空体、503 文案兜底。

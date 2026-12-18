@@ -1,5 +1,49 @@
 This is a Kotlin Multiplatform project targeting Android, iOS, Web, Desktop (JVM), Server.
 
+## 基础库（packages/）
+
+`packages/` 下是一套可独立复用的 KMP 基础库，按依赖方向分层，上层只依赖下层：
+
+```
+brick_vm         ViewModel 层：原生 androidx ViewModel 的薄封装
+   ↑
+brick_repo       Repository 层：safeCall / 重试 / SWR 缓存 / SingleFlight / 分页
+   ↑
+brick_network    网络层：Ktor + 响应信封 + 错误码收敛
+   ↑
+brick_foundation 基础设施：ApiResponse / AppException / ResultStatus / ExceptionMapper
+
+brick_storage    存储层：KV 底座 + TTL JSON 缓存 + 内存 LRU（独立，不依赖 foundation）
+                 给 brick_repo 的 cacheThenRemote 提供 fromCache / writeCache
+```
+
+**一句话规则：`ResultStatus<T>` 是唯一状态类型，页面直接消费 `StateFlow<ResultStatus<T>>`。**
+
+| 模块               | 职责                                                        | 文档                                            |
+|--------------------|-------------------------------------------------------------|-------------------------------------------------|
+| `brick_foundation` | 响应信封、异常、状态、错误码                                | [README](./packages/brick_foundation/README.md) |
+| `brick_network`    | Ktor 客户端配置、`apiCall` / `apiOk` / `apiValue`、超时映射 | [README](./packages/brick_network/README.md)    |
+| `brick_repo`       | Repository 基类、重试、SWR 缓存、并发合并、分页             | [README](./packages/brick_repo/README.md)       |
+| `brick_vm`         | 原生 ViewModel 薄封装、单数据源页面基类                     | [README](./packages/brick_vm/README.md)         |
+| `brick_storage`    | KV 底座、TTL JSON 缓存、LRU                                 | [README](./packages/brick_storage/README.md)    |
+
+错误码三段式（详见 foundation README）：
+
+| 区间         | 来源                                                                 |
+|--------------|----------------------------------------------------------------------|
+| 正数         | 后端业务码                                                           |
+| `-599..-100` | 传输层，值 = `-HTTP 状态码`（401 → `-401`）                          |
+| `-1..-5`     | SDK 内部码：UNKNOWN / SERIALIZATION / NETWORK / TIMEOUT / EMPTY_BODY |
+
+基础库测试：
+
+```bash
+./gradlew :brick_network:jvmTest
+./gradlew :brick_repo:jvmTest
+./gradlew :brick_vm:jvmTest
+./gradlew :brick_storage:jvmTest
+```
+
 * [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
   you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
 

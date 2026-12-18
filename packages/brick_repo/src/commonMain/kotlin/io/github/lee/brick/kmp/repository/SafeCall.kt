@@ -6,6 +6,14 @@ import io.github.lee.brick.kmp.foundation.ExceptionMapper
 import io.github.lee.brick.kmp.foundation.ResultStatus
 import kotlin.coroutines.cancellation.CancellationException
 
+/**
+ * 安全调用一个返回信封的接口：成功 → [ResultStatus.Success] / [ResultStatus.Empty]，
+ * 任何异常 → [ResultStatus.Failure]（用 [mapper] 收敛成 `AppException`）。
+ *
+ * 协程取消会原样抛出，不会被吞成 Failure——否则 `viewModelScope` 的取消/页面销毁会失效。
+ *
+ * @param isEmpty 判定"成功但无数据"的谓词。
+ */
 suspend fun <T> safeCall(
     mapper: ExceptionMapper = DefaultExceptionMapper,
     isEmpty: (T) -> Boolean = { false },

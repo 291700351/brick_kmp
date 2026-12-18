@@ -8,7 +8,6 @@ plugins {
 kotlin {
     jvmToolchain(17)
 
-    iosX64()
     iosArm64()
     iosSimulatorArm64()
     jvm()

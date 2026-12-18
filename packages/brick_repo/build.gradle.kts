@@ -8,7 +8,6 @@ plugins {
 kotlin {
     jvmToolchain(17)
 
-    iosX64()
     iosArm64()
     iosSimulatorArm64()
     jvm()
@@ -44,6 +43,9 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
+            // 与真实 ApiCall 的联动测试（依赖方向：repo 测试 → network → foundation）
+            implementation(project(":brick_network"))
+            implementation(libs.ktor.client.mock)
         }
     }
 }
