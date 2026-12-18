@@ -4,6 +4,7 @@ import io.github.lee.brick.kmp.foundation.AppException
 import io.github.lee.brick.kmp.foundation.ErrorCode
 import io.github.lee.brick.kmp.foundation.ResultStatus
 import io.github.lee.brick.kmp.foundation.error
+import kotlinx.coroutines.delay
 import kotlin.math.pow
 
 data class RetryPolicy(
@@ -36,7 +37,7 @@ suspend fun <T> retrying(
     while (attempt < policy.maxAttempts) {
         val failure = result.error ?: return result
         if (!policy.retryWhen(failure)) return result
-//        delay(policy.delayFor(attempt))
+        delay(policy.delayFor(attempt))
         attempt++
         result = block()
     }

@@ -27,16 +27,14 @@ data class ApiResponse<T>(
         return data ?: throw AppException(code, "响应数据为空 (code=$code)")
     }
 
-    fun <T> ApiResponse<T>.toStatus(isEmpty: (T) -> Boolean = { false }): ResultStatus<T> =
-        try {
-            val value = requireData()
-            if (isEmpty(value))
-                ResultStatus.Empty
-            else
-                ResultStatus.Success(value)
-        } catch (e: AppException) {
-            ResultStatus.Failure(e)
-        }
 
 }
 
+/** 信封 → ResultStatus，失败和空数据都收敛，供非 suspend 场景使用。 */
+fun <T> ApiResponse<T>.toStatus(isEmpty: (T) -> Boolean = { false }): ResultStatus<T> =
+    try {
+        val value = requireData()
+        if (isEmpty(value)) ResultStatus.Empty else ResultStatus.Success(value)
+    } catch (e: AppException) {
+        ResultStatus.Failure(e)
+    }

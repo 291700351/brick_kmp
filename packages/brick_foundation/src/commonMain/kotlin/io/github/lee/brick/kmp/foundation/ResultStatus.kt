@@ -7,7 +7,7 @@ package io.github.lee.brick.kmp.foundation
 sealed class ResultStatus<out T> {
 
     data object Loading : ResultStatus<Nothing>()
-    data class Success<T>(val data: T) : ResultStatus<T>()
+    data class Success<T>(val data: T, val warning: AppException? = null) : ResultStatus<T>()
     data object Empty : ResultStatus<Nothing>()
     data class Failure(val error: AppException) : ResultStatus<Nothing>()
 }
@@ -18,7 +18,7 @@ sealed class ResultStatus<out T> {
 
 /** 只变换成功分支的数据，其余状态原样透传。 */
 inline fun <T, R> ResultStatus<T>.mapData(transform: (T) -> R): ResultStatus<R> = when (this) {
-    is ResultStatus.Success -> ResultStatus.Success(transform(data))
+    is ResultStatus.Success -> ResultStatus.Success(transform(data), warning)
     is ResultStatus.Failure -> this
     ResultStatus.Empty -> ResultStatus.Empty
     ResultStatus.Loading -> ResultStatus.Loading

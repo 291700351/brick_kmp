@@ -14,21 +14,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-//
-//import io.github.lee.brick.kmp.foundation.ApiResponse
-//import io.github.lee.brick.kmp.foundation.AppException
-//import io.github.lee.brick.kmp.foundation.ErrorCode
-//import io.ktor.client.HttpClient
-//import io.ktor.client.request.HttpRequestBuilder
-//import io.ktor.client.request.request
-//import io.ktor.client.statement.HttpResponse
-//import io.ktor.client.statement.bodyAsText
-//import kotlinx.serialization.SerializationException
-//import kotlinx.serialization.json.JsonObject
-//import kotlinx.serialization.json.contentOrNull
-//import kotlinx.serialization.json.intOrNull
-//import kotlinx.serialization.json.jsonPrimitive
-
 
 /** 非 2xx 直接抛 AppException，错误码为 -HTTP状态码，尽量把后端的 msg 带出来。 */
 suspend fun HttpResponse.requireHttpSuccess(): HttpResponse {
