@@ -5,14 +5,14 @@ Repository 层：把"一次接口调用"变成 `ResultStatus`，并在这一层�
 
 ## 文件构成
 
-| 文件 | 内容 |
-|---|---|
-| `Repository.kt` | 抽象基类：`request` / `requestValue` / `requestStatus` / `cacheThenRemote` |
-| `SafeCall.kt` | `safeCall` / `safeCallValue` / `safeCallUnit`（无状态函数版） |
-| `RetryPolicy.kt` | 指数退避策略 + `retrying` |
-| `CacheThenRemote.kt` | SWR：缓存优先 + 远端刷新 |
-| `SingleFlight.kt` | 同 key 并发只执行一次 |
-| `Page.kt` | 中性分页载体 + `mapItems` / `append` |
+| 文件                 | 内容                                                                       |
+|----------------------|----------------------------------------------------------------------------|
+| `Repository.kt`      | 抽象基类：`request` / `requestValue` / `requestStatus` / `cacheThenRemote` |
+| `SafeCall.kt`        | `safeCall` / `safeCallValue` / `safeCallUnit`（无状态函数版）              |
+| `RetryPolicy.kt`     | 指数退避策略 + `retrying`                                                  |
+| `CacheThenRemote.kt` | SWR：缓存优先 + 远端刷新                                                   |
+| `SingleFlight.kt`    | 同 key 并发只执行一次                                                      |
+| `Page.kt`            | 中性分页载体 + `mapItems` / `append`                                       |
 
 ## 基本写法
 
@@ -24,17 +24,17 @@ class OrderRepo(private val client: HttpClient) :
         request { client.apiCall<Order> { url("/orders/$id") } }
 
     suspend fun submit(form: Form): ResultStatus<Unit> =
-        requestValue { client.apiOk { ... } }   // 写操作记得把 retryPolicy 设为 null
+        requestValue { client.apiOk { req } }   // 写操作记得把 retryPolicy 设为 null
 }
 ```
 
 三种出口按接口形态选：
 
-| 方法 | 用于 | 成功时 |
-|---|---|---|
-| `request { }` | 有信封的接口（`ApiResponse<T>`） | `Success(data)`，`isEmpty` 命中则 `Empty` |
-| `requestValue { }` | 裸值接口（第三方、老接口） | `Success(value)` |
-| `requestStatus { }` | 已经返回 `ResultStatus` 的调用 | 原样透传，只补重试 |
+| 方法                | 用于                             | 成功时                                    |
+|---------------------|----------------------------------|-------------------------------------------|
+| `request { }`       | 有信封的接口（`ApiResponse<T>`） | `Success(data)`，`isEmpty` 命中则 `Empty` |
+| `requestValue { }`  | 裸值接口（第三方、老接口）       | `Success(value)`                          |
+| `requestStatus { }` | 已经返回 `ResultStatus` 的调用   | 原样透传，只补重试                        |
 
 ## 重试
 
@@ -73,12 +73,12 @@ Loading → Success(缓存) → Success(远端新数据)
 
 核心语义：**远端失败绝不抹掉已经展示的数据。**
 
-| 情况 | 发射 |
-|---|---|
-| 有缓存，远端成功 | `Loading`、`Success(缓存)`、`Success(新数据)` |
+| 情况             | 发射                                                        |
+|------------------|-------------------------------------------------------------|
+| 有缓存，远端成功 | `Loading`、`Success(缓存)`、`Success(新数据)`               |
 | 有缓存，远端失败 | `Loading`、`Success(缓存)`、`Success(缓存, warning = 错误)` |
-| 无缓存，远端成功 | `Loading`、`Success(新数据)` |
-| 无缓存，远端失败 | `Loading`、`Failure(错误)` |
+| 无缓存，远端成功 | `Loading`、`Success(新数据)`                                |
+| 无缓存，远端失败 | `Loading`、`Failure(错误)`                                  |
 
 副作用一律降级：读缓存抛异常 → 当作没缓存；写缓存抛异常 → 忽略，不影响本次结果。
 
@@ -114,7 +114,7 @@ data class Page<out T>(val items: List<T>, val nextCursor: String? = null) {
 所以网络调用写在具体 Repo 方法里，`Repository` 只负责收敛结果和重试：
 
 ```kotlin
-suspend fun detail(id: Long) = request { client.apiCall<Order> { ... } }  // ✅
+suspend fun detail(id: Long) = request { client.apiCall<Order> { req } }  // ✅
 ```
 
 ## 测试

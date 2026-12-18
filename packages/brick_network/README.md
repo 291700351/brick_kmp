@@ -5,12 +5,12 @@ Ktor 封装层。只做四件事：统一客户端配置、发请求、解信封
 
 ## 文件构成
 
-| 文件 | 内容 |
-|---|---|
-| `HttpClients.kt` | `HttpClientConfig.brickDefaults()`：超时 + JSON + `expectSuccess = false` |
-| `ApiCall.kt` | `requireHttpSuccess()`、`apiCall`、`apiOk`、`apiValue` |
-| `BrickJson.kt` | 全局 `Json` 配置、`AppException.isHttpError` / `httpStatus`、HTTP 中文文案 |
-| `KtorExceptionMapper.kt` | 三种超时 → `TIMEOUT`，其余交给 `DefaultExceptionMapper` |
+| 文件                     | 内容                                                                       |
+|--------------------------|----------------------------------------------------------------------------|
+| `HttpClients.kt`         | `HttpClientConfig.brickDefaults()`：超时 + JSON + `expectSuccess = false`  |
+| `ApiCall.kt`             | `requireHttpSuccess()`、`apiCall`、`apiOk`、`apiValue`                     |
+| `BrickJson.kt`           | 全局 `Json` 配置、`AppException.isHttpError` / `httpStatus`、HTTP 中文文案 |
+| `KtorExceptionMapper.kt` | 三种超时 → `TIMEOUT`，其余交给 `DefaultExceptionMapper`                    |
 
 ## 客户端配置
 
@@ -66,7 +66,7 @@ val envelope: ApiResponse<Order> = client.apiCall<Order> {
 ### `apiOk`：写操作
 
 ```kotlin
-client.apiOk { url(...); method = HttpMethod.Post; setBody(form) }
+client.apiOk { url(url); method = HttpMethod.Post; setBody(form) }
 ```
 
 HTTP 2xx 且 `code == 0` 即成功，忽略 `data`；`204 No Content` 直接通过。
@@ -75,7 +75,7 @@ HTTP 2xx 且 `code == 0` 即成功，忽略 `data`；`204 No Content` 直接通�
 ### `apiValue`：裸值接口
 
 ```kotlin
-val list: List<Item> = client.apiValue { url(...) }   // 第三方接口、静态 JSON、数组响应
+val list: List<Item> = client.apiValue { url(url) }   // 第三方接口、静态 JSON、数组响应
 ```
 
 不套信封，直接反序列化成 `T`。
@@ -94,9 +94,9 @@ Ktor 那条路在遇到 HTML 网关页或空响应体时只会抛 `NoTransformat
 ```kotlin
 object KtorExceptionMapper : ExceptionMapper {
     override fun map(t: Throwable): AppException = when (t) {
-        is HttpRequestTimeoutException -> AppException(ErrorCode.TIMEOUT, ...)
-        is ConnectTimeoutException     -> AppException(ErrorCode.TIMEOUT, ...)
-        is SocketTimeoutException      -> AppException(ErrorCode.TIMEOUT, ...)
+        is HttpRequestTimeoutException -> AppException(ErrorCode.TIMEOUT, msg)
+        is ConnectTimeoutException     -> AppException(ErrorCode.TIMEOUT, msg)
+        is SocketTimeoutException      -> AppException(ErrorCode.TIMEOUT, msg)
         else -> DefaultExceptionMapper.map(t)
     }
 }
@@ -108,12 +108,12 @@ object KtorExceptionMapper : ExceptionMapper {
 
 ## 错误码
 
-| 情况 | code |
-|---|---|
-| 非 2xx | `-HTTP 状态码`（401 → `-401`），区间 `-599..-100` |
-| 业务失败（2xx 但 code != 0） | 正数业务码 |
-| 空体 / 结构不符 | `-5` / `-2` |
-| 超时 / 网络 | `-4` / `-3` |
+| 情况                         | code                                              |
+|------------------------------|---------------------------------------------------|
+| 非 2xx                       | `-HTTP 状态码`（401 → `-401`），区间 `-599..-100` |
+| 业务失败（2xx 但 code != 0） | 正数业务码                                        |
+| 空体 / 结构不符              | `-5` / `-2`                                       |
+| 超时 / 网络                  | `-4` / `-3`                                       |
 
 便捷判断（`BrickJson.kt`）：
 

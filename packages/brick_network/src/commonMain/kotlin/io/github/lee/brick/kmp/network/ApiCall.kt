@@ -58,7 +58,7 @@ suspend inline fun <reified T> HttpClient.apiCall(
 /** 写操作：只要 HTTP 2xx 且业务码为 0 就算成功，忽略 data。 */
 suspend fun HttpClient.apiOk(
     block: HttpRequestBuilder.() -> Unit = {},
-): Unit {
+) {
     val response = request { block() }.requireHttpSuccess()
     val text = response.bodyAsText()
     if (text.isBlank()) return

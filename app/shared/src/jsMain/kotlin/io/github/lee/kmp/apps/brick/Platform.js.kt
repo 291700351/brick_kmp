@@ -7,7 +7,7 @@ class JsPlatform: Platform {
     private val browserList = listOf("Chrome", "Firefox", "Safari", "Edge")
 
     override val name: String = userAgent.findAnyOf(browserList, ignoreCase = true)
-            ?.let { (startIndex) -> userAgent.substring(startIndex).substringBefore(" ") }
+            ?.let { [startIndex] -> userAgent.substring(startIndex).substringBefore(" ") }
             ?: "Unknown"
 }
 

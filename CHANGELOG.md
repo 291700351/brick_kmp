@@ -8,15 +8,15 @@
 
 ### 分层
 
-| 模块 | 职责 |
-|---|---|
+| 模块               | 职责                                                                                  |
+|--------------------|---------------------------------------------------------------------------------------|
 | `brick-foundation` | `ApiResponse` / `AppException` / `ResultStatus` / `LoadMoreState` / `ExceptionMapper` |
-| `brick-network` | Ktor 客户端、`apiCall` / `apiOk` / `apiValue`、`KtorExceptionMapper` |
-| `brick-repo` | `Repository`、`safeCall*`、`RetryPolicy`、`cacheThenRemote`、`SingleFlight`、`Page` |
-| `brick-vm` | `BaseViewModel`、`RefreshViewModel`、`PagingViewModel`、`StatusSource` |
-| `brick-storage` | `KeyValueStore` 四平台实现、`JsonCache`、`MemoryCache` |
-| `brick-ui` | 四态渲染、`StatusBanner`、下拉刷新容器 |
-| `brick-page` | `EventChannel`、`PagingList`、`PageContent`、`PagingPage` |
+| `brick-network`    | Ktor 客户端、`apiCall` / `apiOk` / `apiValue`、`KtorExceptionMapper`                  |
+| `brick-repo`       | `Repository`、`safeCall*`、`RetryPolicy`、`cacheThenRemote`、`SingleFlight`、`Page`   |
+| `brick-vm`         | `BaseViewModel`、`RefreshViewModel`、`PagingViewModel`、`StatusSource`                |
+| `brick-storage`    | `KeyValueStore` 四平台实现、`JsonCache`、`MemoryCache`                                |
+| `brick-ui`         | 四态渲染、`StatusBanner`、下拉刷新容器                                                |
+| `brick-page`       | `EventChannel`、`PagingList`、`PageContent`、`PagingPage`                             |
 
 ### 关键约定（改动它们就是 BREAKING）
 

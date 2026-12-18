@@ -40,7 +40,7 @@ class EventChannel<E> {
     /**
      * 发送一条事件。
      *
-     * @return false 表示通道已关闭。用 [trySend] 而不是 suspend 的 `send`：
+     * @return false 表示通道已关闭。用 [Channel.trySend] 而不是 suspend 的 `send`：
      *   页面已销毁时 `send` 会挂起或抛异常，事件本就没人要了，不该反过来拖住 VM。
      */
     fun send(event: E): Boolean = channel.trySend(event).isSuccess

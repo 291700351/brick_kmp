@@ -9,8 +9,10 @@ KMP 里 `androidx.lifecycle:*` 是 **Android-only 坐标**，装到带 iOS/js �
 多平台必须用 JetBrains 那份，包名一样、Maven 坐标不同：
 
 ```toml
+[versions]
 jetbrains-lifecycle = "2.11.0"   # 和 androidx 的版本号不同步
 
+[libraries]
 jetbrains-lifecycle-viewmodel = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel", version.ref = "jetbrains-lifecycle" }
 jetbrains-lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "jetbrains-lifecycle" }
 ```
@@ -65,26 +67,26 @@ class OrderListVm(private val repo: OrderRepo) : RefreshViewModel<List<Order>>()
 }
 ```
 
-| 成员 | 说明 |
-|---|---|
-| `state: StateFlow<ResultStatus<T>>` | 页面主状态 |
-| `refreshing: StateFlow<Boolean>` | 刷新进度，**独立于 state** |
-| `load()` | 首屏：置 `Loading` 再取 |
-| `refresh()` | 下拉/重试：保留当前数据，只动 `refreshing` |
-| `collectFrom(flow)` | 直接由 `cacheThenRemote` 这类 Flow 驱动 |
-| `updateState {}` | 本地乐观更新（点赞、删除后即时改列表） |
+| 成员                                | 说明                                       |
+|-------------------------------------|--------------------------------------------|
+| `state: StateFlow<ResultStatus<T>>` | 页面主状态                                 |
+| `refreshing: StateFlow<Boolean>`    | 刷新进度，**独立于 state**                 |
+| `load()`                            | 首屏：置 `Loading` 再取                    |
+| `refresh()`                         | 下拉/重试：保留当前数据，只动 `refreshing` |
+| `collectFrom(flow)`                 | 直接由 `cacheThenRemote` 这类 Flow 驱动    |
+| `updateState {}`                    | 本地乐观更新（点赞、删除后即时改列表）     |
 
 `refreshing` 为什么不能省：`ResultStatus.Loading` 是 `data object`，带不了 tip 和进度，
 且刷新时把状态打回 `Loading` 会让列表**闪一下空白**。所以刷新期间 `state` 保持旧数据不动。
 
 行为矩阵：
 
-| 场景 | `state` | `refreshing` |
-|---|---|---|
-| 首屏 `load()` | `Loading` → 结果 | `false` |
-| 下拉 `refresh()` | 保持旧数据 | `true` → `false` |
-| 刷新失败且已有数据 | `Success(旧数据, warning = 错误)` | `false` |
-| 刷新失败且无数据 | `Failure` | `false` |
+| 场景               | `state`                           | `refreshing`     |
+|--------------------|-----------------------------------|------------------|
+| 首屏 `load()`      | `Loading` → 结果                  | `false`          |
+| 下拉 `refresh()`   | 保持旧数据                        | `true` → `false` |
+| 刷新失败且已有数据 | `Success(旧数据, warning = 错误)` | `false`          |
+| 刷新失败且无数据   | `Failure`                         | `false`          |
 
 `load()` 和 `refresh()` 都会 `job?.cancel()`，连点两次不会发两个请求。
 
@@ -113,10 +115,10 @@ interface StatusSource<T> {
 
 状态分两根轴，**不要合成一个**：
 
-| 轴 | 类型 | 管什么 |
-|---|---|---|
-| 首屏 | `StateFlow<ResultStatus<List<T>>>` | 有没有数据、首屏失败整屏错误页 |
-| 底部 | `StateFlow<LoadMoreState>` | 能不能再要一页、第二页失败只在底部提示 |
+| 轴   | 类型                               | 管什么                                 |
+|------|------------------------------------|----------------------------------------|
+| 首屏 | `StateFlow<ResultStatus<List<T>>>` | 有没有数据、首屏失败整屏错误页         |
+| 底部 | `StateFlow<LoadMoreState>`         | 能不能再要一页、第二页失败只在底部提示 |
 
 第二页失败**不动已加载的列表**。否则用户翻到第 5 页、第 6 页失败，整屏变错误页，得从头再翻。
 
@@ -168,7 +170,7 @@ private val dispatcher = StandardTestDispatcher()
 @BeforeTest fun setUp() = Dispatchers.setMain(dispatcher)
 @AfterTest fun tearDown() = Dispatchers.resetMain()
 
-@Test fun x() = runTest(dispatcher) { ... advanceUntilIdle() ... }
+@Test fun x() = runTest(dispatcher) { advanceUntilIdle() }
 ```
 
 **iOS / Web**：`Dispatchers.Main` 由 coroutines 自带实现，不需要额外依赖。

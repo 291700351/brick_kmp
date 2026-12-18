@@ -42,7 +42,7 @@ fun <T> cacheThenRemote(
         }
 
         is ResultStatus.Failure -> emit(
-            if (hasCache) ResultStatus.Success(cached!!, warning = remote.error) else remote,
+            if (hasCache) ResultStatus.Success(cached, warning = remote.error) else remote,
         )
 
         else -> emit(remote)

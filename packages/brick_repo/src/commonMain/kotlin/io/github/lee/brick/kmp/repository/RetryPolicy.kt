@@ -6,6 +6,7 @@ import io.github.lee.brick.kmp.foundation.ResultStatus
 import io.github.lee.brick.kmp.foundation.error
 import kotlinx.coroutines.delay
 import kotlin.math.pow
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * 指数退避重试策略。
@@ -55,7 +56,7 @@ suspend fun <T> retrying(
     while (attempt < policy.maxAttempts) {
         val failure = result.error ?: return result
         if (!policy.retryWhen(failure)) return result
-        delay(policy.delayFor(attempt))
+        delay(policy.delayFor(attempt).milliseconds)
         attempt++
         result = block()
     }

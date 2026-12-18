@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * 后端统一响应信封。
  *
  * ```json
- * {"code":0,"msg":"ok","data":{...}}
+ * {"code":0,"msg":"ok","data":{}}
  * ```
  *
  * @param code 业务码，[SUCCESS_CODE]（默认 0）表示成功。HTTP 200 但 code != 0 属于业务失败。

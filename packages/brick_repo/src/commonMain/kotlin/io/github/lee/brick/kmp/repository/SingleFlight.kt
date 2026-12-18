@@ -24,7 +24,7 @@ class SingleFlight {
     private val inFlight = mutableMapOf<Any, CompletableDeferred<Any?>>()
 
     suspend fun <T> run(key: Any, block: suspend () -> T): T {
-        val (deferred, isOwner) = mutex.withLock {
+        val [deferred, isOwner] = mutex.withLock {
             val existing = inFlight[key]
             if (existing != null) {
                 existing to false

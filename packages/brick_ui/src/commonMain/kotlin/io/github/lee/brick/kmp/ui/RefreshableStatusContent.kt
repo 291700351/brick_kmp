@@ -28,7 +28,6 @@ import io.github.lee.brick.kmp.foundation.ResultStatus
  * @param onRetry 失败态的重试，默认等同于 [onRefresh]。
  * @param failure 错误态插槽，入参是已成文的提示语，不是异常对象。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> RefreshableStatusContent(
     status: ResultStatus<T>,

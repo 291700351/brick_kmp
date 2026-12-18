@@ -17,7 +17,8 @@ class SharedPreferencesStore(
     fileName: String = "brick_storage",
 ) : KeyValueStore {
 
-    private val prefs = context.applicationContext.getSharedPreferences(fileName, Context.MODE_PRIVATE)
+    private val prefs =
+        context.applicationContext.getSharedPreferences(fileName, Context.MODE_PRIVATE)
 
     override suspend fun getString(key: String): String? = prefs.getString(key, null)
 

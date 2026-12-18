@@ -117,17 +117,17 @@ fun OrderScreen(vm: OrderViewModel) {
 
 ### 兼容矩阵
 
-| 项 | 版本 |
-|---|---|
-| Kotlin | 2.5.0 |
-| Gradle | 9.9.4（wrapper） |
-| 构建 JDK | 17 |
-| Ktor | 3.6.3 |
-| kotlinx-coroutines | 1.11.0 |
-| kotlinx-serialization | 1.13.0 |
-| Compose Multiplatform | 1.13.0 |
-| JetBrains Lifecycle | 2.11.0 |
-| AGP / compileSdk / minSdk | 9.5.0 / 37 / 24 |
+| 项                        | 版本             |
+|---------------------------|------------------|
+| Kotlin                    | 2.5.0            |
+| Gradle                    | 9.9.4（wrapper） |
+| 构建 JDK                  | 17               |
+| Ktor                      | 3.6.3            |
+| kotlinx-coroutines        | 1.11.0           |
+| kotlinx-serialization     | 1.13.0           |
+| Compose Multiplatform     | 1.13.0           |
+| JetBrains Lifecycle       | 2.11.0           |
+| AGP / compileSdk / minSdk | 9.5.0 / 37 / 24  |
 
 目标平台：`android`、`jvm`、`js(browser)`、`wasmJs(browser)`、`iosArm64`、`iosSimulatorArm64`。
 **没有 `iosX64`**——`org.jetbrains.androidx.lifecycle` 的 iosX64 变体在 Maven 是 404，

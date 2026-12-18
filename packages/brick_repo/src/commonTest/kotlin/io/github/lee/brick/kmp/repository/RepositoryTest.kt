@@ -22,7 +22,7 @@ class RepositoryTest {
     ) : Repository(mapper, policy) {
         suspend fun load(): ResultStatus<String> = request { ApiResponse(code = 0, data = "v") }
         suspend fun raw(): ResultStatus<Int> = requestValue { 42 }
-        suspend fun boom(): ResultStatus<String> = request<String> { throw IllegalStateException("受控崩溃") }
+        suspend fun boom(): ResultStatus<String> = request { throw IllegalStateException("受控崩溃") }
         fun feed(cached: String?) = cacheThenRemote(
             fromCache = { cached },
             fromRemote = { ApiResponse(code = 0, data = "fresh") },
@@ -48,7 +48,7 @@ class RepositoryTest {
 
     @Test
     fun customMapperIsApplied() = runTest {
-        val repo = DemoRepo(ExceptionMapper { AppException(9999, "自定义映射") })
+        val repo = DemoRepo({ AppException(9999, "自定义映射") })
         assertEquals(9999, assertIs<ResultStatus.Failure>(repo.boom()).error.code)
     }
 
@@ -67,7 +67,7 @@ class RepositoryTest {
 
     @Test
     fun memberCacheThenRemoteUsesRepoMapper() = runTest {
-        val repo = DemoRepo(ExceptionMapper { AppException(7777, "统一拦截") })
+        val repo = DemoRepo({ AppException(7777, "统一拦截") })
         val emissions = repo.feed(cached = "cached").toList()
         val last = assertIs<ResultStatus.Success<String>>(emissions.last())
         assertTrue(last.data == "fresh" || last.warning?.code == 7777)

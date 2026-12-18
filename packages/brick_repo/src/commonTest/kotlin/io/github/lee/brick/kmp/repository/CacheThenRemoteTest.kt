@@ -32,7 +32,7 @@ class CacheThenRemoteTest {
 
     @Test
     fun remoteFailureKeepsCachedDataAsWarning() = runTest {
-        val emissions = cacheThenRemote<String>(
+        val emissions = cacheThenRemote(
             fromCache = { "cached" },
             fromRemote = { throw IOException("offline") },
         ).toList()

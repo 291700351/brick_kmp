@@ -15,7 +15,7 @@ class SafeCallTest {
 
     @Test
     fun successUnwrapsData() = runTest {
-        val status = safeCall<List<String>> { ApiResponse(code = 0, data = listOf("a")) }
+        val status = safeCall { ApiResponse(code = 0, data = listOf("a")) }
         assertEquals(listOf("a"), assertIs<ResultStatus.Success<List<String>>>(status).data)
     }
 

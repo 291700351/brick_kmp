@@ -11,12 +11,12 @@ rm -rf packages/brick_xxx/build
 
 然后改四处，漏一处就编译不过：
 
-| 改哪 | 从 | 到 |
-|---|---|---|
-| 目录名 | `_brick` | `brick_xxx` |
-| `build.gradle.kts` 的 namespace | `io.github.lee.brick.kmp.placeholder` | `io.github.lee.brick.kmp.xxx` |
-| 源码包路径 | `src/**/io/github/lee/brick/kmp/placeholder/` | `.../kmp/xxx/` |
-| `packages/_brick/README.md` | — | 换成真 README，写"解决什么问题 + 为什么这么设计" |
+| 改哪                            | 从                                            | 到                                               |
+|---------------------------------|-----------------------------------------------|--------------------------------------------------|
+| 目录名                          | `_brick`                                      | `brick_xxx`                                      |
+| `build.gradle.kts` 的 namespace | `io.github.lee.brick.kmp.placeholder`         | `io.github.lee.brick.kmp.xxx`                    |
+| 源码包路径                      | `src/**/io/github/lee/brick/kmp/placeholder/` | `.../kmp/xxx/`                                   |
+| `packages/_brick/README.md`     | —                                             | 换成真 README，写"解决什么问题 + 为什么这么设计" |
 
 `settings.gradle.kts` 的 `loadLocalAll("packages")` 会自动 include，模块名就是目录名（`:brick_xxx`，**没有 `:packages:` 前缀**）。
 

@@ -71,7 +71,7 @@ abstract class Repository(
         fromRemote: suspend () -> ApiResponse<T>,
         writeCache: suspend (T) -> Unit = {},
         isEmpty: (T) -> Boolean = { false },
-    ): Flow<ResultStatus<T>> = io.github.lee.brick.kmp.repository.cacheThenRemote(
+    ): Flow<ResultStatus<T>> = cacheThenRemote(
         mapper = mapper,
         fromCache = fromCache,
         fromRemote = fromRemote,

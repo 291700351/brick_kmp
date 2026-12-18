@@ -1,12 +1,9 @@
-@file:OptIn(ExperimentalTime::class)
-
 package io.github.lee.brick.kmp.storage
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 /**
  * 带 TTL 的 JSON 缓存，直接喂给 `brick_repo` 的 `cacheThenRemote`：
@@ -24,7 +21,7 @@ import kotlin.time.ExperimentalTime
  * 存进去的是带时间戳的信封，不是一个裸值：
  *
  * ```json
- * {"v":1,"at":1735689600000,"data":{...}}
+ * {"v":1,"at":1735689600000,"data":{}}
  * ```
  *
  * `v` 是 schema 版本，用来在结构变更后让旧数据自然失效（不用写迁移代码，缓存本来可以丢）。
@@ -78,7 +75,7 @@ class JsonCache<T>(
         if (ttlMillis == Long.MAX_VALUE) return false
         // 时钟回拨（用户手动改时间）当作过期，避免把"未来写入的数据"当永久有效
         val age = clock() - at
-        return age < 0 || age >= ttlMillis
+        return age !in 0..<ttlMillis
     }
 
     private companion object {

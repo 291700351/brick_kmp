@@ -8,15 +8,15 @@
 
 ## 文件构成
 
-| 文件 | 内容 |
-|---|---|
-| `KeyValueStore.kt` | 平台 KV 接口（只存字符串）+ `contains()` |
-| `JsonCache.kt` | 带 TTL 的 JSON 缓存，存 `{v,at,data}` 信封 |
-| `MemoryCache.kt` | 进程内 LRU，挡在 `JsonCache` 前面省掉重复解析 |
-| `SharedPreferencesStore.kt` | Android |
-| `FileStore.kt` | JVM（桌面 / 服务端） |
-| `UserDefaultsStore.kt` | iOS |
-| `LocalStorageStore.kt` | Web（js + wasmJs 共用） |
+| 文件                        | 内容                                          |
+|-----------------------------|-----------------------------------------------|
+| `KeyValueStore.kt`          | 平台 KV 接口（只存字符串）+ `contains()`      |
+| `JsonCache.kt`              | 带 TTL 的 JSON 缓存，存 `{v,at,data}` 信封    |
+| `MemoryCache.kt`            | 进程内 LRU，挡在 `JsonCache` 前面省掉重复解析 |
+| `SharedPreferencesStore.kt` | Android                                       |
+| `FileStore.kt`              | JVM（桌面 / 服务端）                          |
+| `UserDefaultsStore.kt`      | iOS                                           |
+| `LocalStorageStore.kt`      | Web（js + wasmJs 共用）                       |
 
 ## 平台实现
 
@@ -36,12 +36,12 @@ val store = UserDefaultsStore()            // 或 UserDefaultsStore(suiteName = 
 val store = LocalStorageStore(prefix = "brick:")
 ```
 
-| 实现 | 落盘形态 | 容量与注意 |
-|---|---|---|
-| `SharedPreferencesStore` | XML，按文件名隔离命名空间 | `apply()` 异步落盘，同进程 read-after-write 一致 |
-| `FileStore` | 一 key 一文件，UTF-8 文本，原子替换 | 无 8KB 限制（比 `java.util.prefs` 强）；key 转义成文件名，超长走 sha256 |
-| `UserDefaultsStore` | plist | 系统异步落盘，强杀可能丢最后几次写；缓存可接受 |
-| `LocalStorageStore` | 浏览器 localStorage | 同步 API、几 MB、整域共享（`clear()` 只删本前缀） |
+| 实现                     | 落盘形态                            | 容量与注意                                                              |
+|--------------------------|-------------------------------------|-------------------------------------------------------------------------|
+| `SharedPreferencesStore` | XML，按文件名隔离命名空间           | `apply()` 异步落盘，同进程 read-after-write 一致                        |
+| `FileStore`              | 一 key 一文件，UTF-8 文本，原子替换 | 无 8KB 限制（比 `java.util.prefs` 强）；key 转义成文件名，超长走 sha256 |
+| `UserDefaultsStore`      | plist                               | 系统异步落盘，强杀可能丢最后几次写；缓存可接受                          |
+| `LocalStorageStore`      | 浏览器 localStorage                 | 同步 API、几 MB、整域共享（`clear()` 只删本前缀）                       |
 
 `clear()` 的语义统一为**只清本 store 的命名空间**：SharedPreferences 是一个文件、
 FileStore 是一个目录、UserDefaults 传了 `suiteName` 就是那个域、localStorage 靠前缀遍历。
@@ -66,7 +66,7 @@ fun orders(): Flow<ResultStatus<List<Order>>> = repo.cacheThenRemote(
 存进去的不是裸值，是带时间戳的信封：
 
 ```json
-{"v":1,"at":1735689600000,"data":{...}}
+{"v":1,"at":1735689600000,"data":{}}
 ```
 
 - `v` 是 schema 版本。结构变更时把它 +1，旧缓存自然失效，不用写迁移代码（缓存本来可以丢）。

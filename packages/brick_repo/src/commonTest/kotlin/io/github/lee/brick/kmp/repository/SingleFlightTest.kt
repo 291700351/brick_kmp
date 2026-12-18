@@ -8,6 +8,7 @@ import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Duration.Companion.milliseconds
 
 class SingleFlightTest {
 
@@ -17,7 +18,7 @@ class SingleFlightTest {
         var runs = 0
 
         val results = (1..3)
-            .map { async { sf.run("profile:1") { delay(100); runs++; "v" } } }
+            .map { async { sf.run("profile:1") { delay(100.milliseconds); runs++; "v" } } }
             .awaitAll()
 
         assertEquals(1, runs)
@@ -30,7 +31,7 @@ class SingleFlightTest {
         val sf = SingleFlight()
         var runs = 0
         listOf("a", "b")
-            .map { key -> async { sf.run(key) { delay(50); runs++; key } } }
+            .map { key -> async { sf.run(key) { delay(50.milliseconds); runs++; key } } }
             .awaitAll()
         assertEquals(2, runs)
     }
@@ -39,7 +40,7 @@ class SingleFlightTest {
     fun failureIsSharedWithAllJoiners() = runTest {
         val sf = SingleFlight()
         val jobs = (1..3).map {
-            async { runCatching { sf.run<Nothing>("boom") { delay(50); throw IOException("down") } } }
+            async { runCatching { sf.run("boom") { delay(50.milliseconds); throw IOException("down") } } }
         }.awaitAll()
 
         jobs.forEach { assertFailsWith<IOException> { it.getOrThrow() } }

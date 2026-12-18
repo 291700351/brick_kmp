@@ -3,7 +3,6 @@ package io.github.lee.brick.kmp.vm
 import io.github.lee.brick.kmp.foundation.AppException
 import io.github.lee.brick.kmp.foundation.ResultStatus
 import io.github.lee.brick.kmp.foundation.data
-import io.github.lee.brick.kmp.foundation.error
 import io.github.lee.brick.kmp.foundation.isFailure
 import io.github.lee.brick.kmp.foundation.isLoading
 import io.github.lee.brick.kmp.foundation.isSuccess

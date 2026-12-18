@@ -68,7 +68,7 @@ fun <T> PagingList(
             lastVisible to info.totalItemsCount
         }
             .distinctUntilChanged()
-            .collect { (lastVisible, total) ->
+            .collect { [lastVisible, total] ->
                 if (total == 0) return@collect
                 val nearEnd = lastVisible >= total - 1 - threshold
                 if (nearEnd && currentLoadMore is LoadMoreState.Idle) currentOnLoadMore()

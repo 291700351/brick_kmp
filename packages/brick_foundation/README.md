@@ -5,12 +5,12 @@
 
 ## 文件构成
 
-| 文件 | 内容 |
-|---|---|
-| `ApiResponse.kt` | 后端统一信封 + `checkOk()` / `requireData()` / `toStatus()` |
-| `AppException.kt` | 唯一异常类型 |
+| 文件                 | 内容                                                                                                     |
+|----------------------|----------------------------------------------------------------------------------------------------------|
+| `ApiResponse.kt`     | 后端统一信封 + `checkOk()` / `requireData()` / `toStatus()`                                              |
+| `AppException.kt`    | 唯一异常类型                                                                                             |
 | `ExceptionMapper.kt` | `ErrorCode`、`ExceptionMapper`、`DefaultExceptionMapper`、`mapPlatformException`（expect）、`catching()` |
-| `ResultStatus.kt` | 四态状态类型 + 一组扩展属性 |
+| `ResultStatus.kt`    | 四态状态类型 + 一组扩展属性                                                                              |
 
 ## ApiResponse：响应信封
 
@@ -24,7 +24,7 @@ data class ApiResponse<T>(
 ```
 
 ```json
-{"code":0,"msg":"ok","data":{...}}
+{"code":0,"msg":"ok","data":{ }}
 ```
 
 - `code == ApiResponse.SUCCESS_CODE`（默认 `0`）为成功。**后端用 200 表示成功就改这一个常量。**
@@ -34,21 +34,21 @@ data class ApiResponse<T>(
 
 ## 错误码：三段式，不要混
 
-| 区间 | 来源 | 例子 | 谁会产出 |
-|---|---|---|---|
-| 正数 | 后端业务码 | `10001` token 失效 | `ApiResponse.checkOk()` |
-| `-599..-100` | 传输层，值 = `-HTTP 状态码` | `-401`、`-500` | `HttpResponse.requireHttpSuccess()` |
-| `-1..-5` | SDK 内部码 | `-3` 网络、`-4` 超时 | `ErrorCode` |
+| 区间         | 来源                        | 例子                 | 谁会产出                            |
+|--------------|-----------------------------|----------------------|-------------------------------------|
+| 正数         | 后端业务码                  | `10001` token 失效   | `ApiResponse.checkOk()`             |
+| `-599..-100` | 传输层，值 = `-HTTP 状态码` | `-401`、`-500`       | `HttpResponse.requireHttpSuccess()` |
+| `-1..-5`     | SDK 内部码                  | `-3` 网络、`-4` 超时 | `ErrorCode`                         |
 
 `ErrorCode` 五个值：
 
-| 常量 | 值 | 含义 |
-|---|---|---|
-| `UNKNOWN` | -1 | 兜底 |
+| 常量            | 值 | 含义                         |
+|-----------------|----|------------------------------|
+| `UNKNOWN`       | -1 | 兜底                         |
 | `SERIALIZATION` | -2 | JSON 结构不符、网关返回 HTML |
-| `NETWORK` | -3 | 连接失败、DNS、SSL、连接断开 |
-| `TIMEOUT` | -4 | 请求/连接/读超时 |
-| `EMPTY_BODY` | -5 | HTTP 2xx 但响应体为空 |
+| `NETWORK`       | -3 | 连接失败、DNS、SSL、连接断开 |
+| `TIMEOUT`       | -4 | 请求/连接/读超时             |
+| `EMPTY_BODY`    | -5 | HTTP 2xx 但响应体为空        |
 
 这样分的直接好处：`code > 0` 一定可以拿去和后端对账，`code < 0` 一定是"没拿到正常响应"，
 `RetryPolicy` 默认只重试 -3 / -4，不需要维护一张 HTTP 状态码白名单。
@@ -74,12 +74,12 @@ sealed class ResultStatus<out T> {
 }
 ```
 
-| 状态 | 含义 | 界面表现 |
-|---|---|---|
-| `Loading` | 首次加载中 | 骨架屏 |
+| 状态      | 含义                       | 界面表现              |
+|-----------|----------------------------|-----------------------|
+| `Loading` | 首次加载中                 | 骨架屏                |
 | `Success` | 有数据（可能带 `warning`） | 正常内容 + 可选提示条 |
-| `Empty` | 成功但没数据 | 空态插画 |
-| `Failure` | 失败且无可用数据 | 错误态 + 重试 |
+| `Empty`   | 成功但没数据               | 空态插画              |
+| `Failure` | 失败且无可用数据           | 错误态 + 重试         |
 
 `warning` 存在的理由：缓存已渲染、远端刷新失败时，发 `Failure` 会把列表清空，
 不发又拿不到错误提示。`Success(data, warning = 错误)` 表达"旧数据 + 顶部提示条"。
@@ -106,7 +106,7 @@ import io.github.lee.brick.kmp.foundation.warningOrNull
 val <T> ResultStatus<T>.data: T?              // 只在成功时有值
 val ResultStatus<*>.error: AppException?      // 只读 Failure
 val <T> ResultStatus<T>.warningOrNull: AppException?  // 只读 Success.warning
-val <T> ResultStatus<T>.isLoading / isSuccess / isEmpty / isFailure: Boolean
+val <T> ResultStatus<T>.isXxxx: Boolean
 inline fun <T, R> ResultStatus<T>.mapData(transform: (T) -> R): ResultStatus<R>
 ```
 
