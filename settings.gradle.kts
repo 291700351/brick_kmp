@@ -3,6 +3,8 @@ import java.io.FileNotFoundException
 rootProject.name = "BrickKMP"
 
 pluginManagement {
+    // 约定插件（build-logic/src/main/kotlin/*.gradle.kts）
+    includeBuild("build-logic")
     repositories {
         google {
             mavenContent {

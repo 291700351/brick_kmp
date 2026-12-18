@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
 
     alias(libs.plugins.kotlinSerialization)
+    id("brick.publishing")
 }
 
 kotlin {

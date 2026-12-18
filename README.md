@@ -99,8 +99,10 @@ fun OrderScreen(vm: OrderViewModel) {
 ### 发布
 
 版本号只有一处：`gradle.properties` 的 `brick.version`。`./gradlew publish` 出到
-`build/maven-repo`；要发 Maven Central，在根 `build.gradle.kts` 的 `repositories` 里
-换成 Sonatype 地址 + 凭证，别把 token 提交进仓库。
+`build/maven-repo`。发布配置（坐标 / pom / 仓库）全部收在
+`build-logic/src/main/kotlin/brick.publishing.gradle.kts` 这一个约定插件里，
+模块只要 `plugins { id("brick.publishing") }`。要发 Maven Central，就改那个文件的
+`repositories` 里的地址，凭证走属性，别提交进仓库。
 
 远程仓库按需开启，凭证一律走属性：
 
@@ -139,6 +141,18 @@ Intel 模拟器用户用不了。
 - `implementation`：`ktor-client-content-negotiation`、`ktor-serialization-kotlinx-json`（只在 `brickDefaults()` 内部 `install`）、`kotlinx-browser`（只有 `LocalStorageStore` 用）
 
 要调版本就在 App 侧用 `resolutionStrategy` / constraint 覆盖，别来改库。
+
+### 新增一个库模块
+
+`packages/_brick` 是模板（下划线开头不会被 `settings.gradle.kts` include 进构建）：
+
+```bash
+cp -r packages/_brick packages/brick_foo
+```
+
+然后改三处：`build.gradle.kts` 的 namespace、源码目录里的包路径、README。
+`plugins { id("brick.publishing") }` 模板里已经带好了——发布坐标、pom、仓库全在
+`build-logic/src/main/kotlin/brick.publishing.gradle.kts`，模块自己不用再写任何发布配置。
 
 * [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
   you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
