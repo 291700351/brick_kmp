@@ -3,12 +3,15 @@ package io.github.lee.brick.kmp.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import io.github.lee.brick.kmp.foundation.AppException
 import io.github.lee.brick.kmp.foundation.ResultStatus
 import io.github.lee.brick.kmp.foundation.data
 
 /**
  * 把 [ResultStatus] 的四态渲染成界面。**覆盖式**，不是替换式。
+ *
+ * 对外只收 [ResultStatus] 和 [String] 文案，**不出现 `AppException` / `ErrorCode`**：
+ * 异常到话术的决策（-401 该显示"去登录"还是"重试"）属于业务，
+ * 组件库只负责把调用方给的那句话放到屏幕上。
  *
  * 关键行为：数据一旦到位，[content] 子树就常驻，`Loading` 和 `Failure` 不会销毁它。
  *
@@ -26,6 +29,7 @@ import io.github.lee.brick.kmp.foundation.data
  * 交给 [StatusBanner]，否则会在内容上盖一层错误页。
  *
  * @param onRetry 失败态的重试回调，默认注入到 [failure] 的默认实现里。
+ * @param failure 错误态插槽，入参是**已经成文的提示语**（调用方通常传 `error.msg`）。
  */
 @Composable
 fun <T> ResultStatusContent(
@@ -34,7 +38,7 @@ fun <T> ResultStatusContent(
     onRetry: () -> Unit = {},
     loading: @Composable () -> Unit = { DefaultLoading() },
     empty: @Composable () -> Unit = { DefaultEmpty() },
-    failure: @Composable (AppException) -> Unit = { DefaultFailure(it, onRetry) },
+    failure: @Composable (message: String) -> Unit = { DefaultFailure(it, onRetry) },
     content: @Composable (T) -> Unit,
 ) {
     Box(modifier) {
@@ -44,7 +48,7 @@ fun <T> ResultStatusContent(
         } else when (status) {
             ResultStatus.Loading -> loading()
             ResultStatus.Empty -> empty()
-            is ResultStatus.Failure -> failure(status.error)
+            is ResultStatus.Failure -> failure(status.error.msg)
             // Success 必然带 data，data == null 时不可能到这里
             is ResultStatus.Success -> Unit
         }

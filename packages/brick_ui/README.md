@@ -81,12 +81,21 @@ RefreshableStatusContent(status, refreshing = vm.refreshing.collectAsStateWithLi
 `ResultStatus.Loading` 是 `data object`，拿它当刷新指示器会把 state 打成 Loading，
 列表闪一下空白。`refreshing: Boolean` 只让小转圈转，内容不动。
 
+## 对外签名里没有 `AppException`
+
+`failure: @Composable (message: String) -> Unit`、`StatusBanner(message: String?)`——
+组件只收一句话，不收异常对象。
+
+原因：把 `AppException` 递进 view，view 代码就能写 `if (error.code == -401) 去登录`，
+业务分支会慢慢漏进界面里。异常到话术的决策属于 VM（或 `brick_page`），组件只负责显示。
+`ResultStatus` 本身仍然作为入参——它在 `brick_foundation`，是全库共用的状态词汇，不是某一层的私有类型。
+
 ## 默认 slot 的边界
 
 - `DefaultLoading` / `DefaultEmpty` / `DefaultFailure` 都是**最简实现**，只为"能跑起来"
 - 骨架屏、空态插画、401 的"重新登录"按钮，一律在调用处传自己的 slot
-- `DefaultFailure` 的文案优先用 `AppException.msg`（后端提示语），为空才按 `ErrorCode` 兜底
-- 基础库不猜业务：见到 `-401` 也不会自作主张显示"去登录"
+- `DefaultFailure` 只收**已成文的提示语**（`String`），空白才兜一句"加载失败"
+- 基础库不猜业务：见到 `-401` 也不会自作主张显示"去登录"，更不会按 `code` 反推文案
 
 ## 踩坑记录
 

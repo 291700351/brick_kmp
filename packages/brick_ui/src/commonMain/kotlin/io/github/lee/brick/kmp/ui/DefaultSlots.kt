@@ -15,9 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import io.github.lee.brick.kmp.foundation.AppException
-import io.github.lee.brick.kmp.foundation.ErrorCode
-
 /** 默认加载态：居中转圈。要骨架屏就在调用处传自己的 `loading` slot。 */
 @Composable
 fun DefaultLoading(
@@ -54,15 +51,15 @@ fun DefaultEmpty(
 }
 
 /**
- * 默认错误态。
+ * 默认错误态。入参是**已成文的提示语**，不是异常对象。
  *
- * 文案优先用 `AppException.msg`（后端给的提示语），没有就按 [ErrorCode] 兜一句。
- * 401 这类需要"重新登录"而不是"重试"的场景，调用处通过 `failure` slot 自己定制，
- * 基础库不猜业务。
+ * 为什么只收 String：按 `code` 猜话术是业务判断（-401 该"去登录"还是"重试"），
+ * 放在组件库里会让错误分支漏进 view 代码。文案由调用方（通常是 VM）给全，
+ * 这里只兜一个空串保底。
  */
 @Composable
 fun DefaultFailure(
-    error: AppException,
+    message: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     actionLabel: String = "重试",
@@ -73,19 +70,11 @@ fun DefaultFailure(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = error.msg.ifBlank { fallbackMessage(error) },
+                text = message.ifBlank { "加载失败" },
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
             Button(onClick = onRetry) { Text(actionLabel) }
         }
     }
-}
-
-private fun fallbackMessage(error: AppException): String = when (error.code) {
-    ErrorCode.NETWORK -> "网络连接异常"
-    ErrorCode.TIMEOUT -> "请求超时"
-    ErrorCode.EMPTY_BODY -> "服务没有返回内容"
-    ErrorCode.SERIALIZATION -> "数据解析失败"
-    else -> "加载失败 (code=${error.code})"
 }

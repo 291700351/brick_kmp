@@ -17,6 +17,8 @@ brick_storage    存储层：KV 底座 + TTL JSON 缓存 + 内存 LRU（独立�
                  给 brick_repo 的 cacheThenRemote 提供 fromCache / writeCache
 
 brick_ui         状态渲染层：ResultStatus 四态 + 提示条 + 下拉刷新（只依赖 foundation）
+
+brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（依赖 ui / vm / foundation）
 ```
 
 **一句话规则：`ResultStatus<T>` 是唯一状态类型，页面直接消费 `StateFlow<ResultStatus<T>>`。**
