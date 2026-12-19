@@ -154,21 +154,20 @@ cp -r packages/_brick packages/brick_foo
 `plugins { id("brick.publishing") }` 模板里已经带好了——发布坐标、pom、仓库全在
 `build-logic/src/main/kotlin/brick.publishing.gradle.kts`，模块自己不用再写任何发布配置。
 
-### 新增一个 feature 模块（Android dynamic feature）
+### 新增一个 feature 模块
 
-`dynamicfeature/` 是模板，详情见 [dynamicfeature/README.md](./dynamicfeature/README.md)：
+`features/_feature` 是模板（下划线开头不会被自动 include）：
 
 ```bash
-cp -r dynamicfeature dynamicfeature_foo
+cp -r features/_feature features/order
 ```
 
-改四处：目录名 → `settings.gradle.kts` 的 `include(":dynamicfeature_foo")` →
-`build.gradle.kts` 的 `namespace` 与源码包路径 → `app/androidApp` 的
-`dynamicFeatures += setOf(...)` 加进去。
+改三处：目录名、`build.gradle.kts` 的 `namespace`、源码包路径。`features/` 下的目录会被
+`settings.gradle.kts` 的 `loadLocalAll("features")` 自动扫到并注册成 `:order`，不用手写 `include`。
+详情见 [features/_feature/README.md](./features/_feature/README.md)。
 
-硬约束：必须 `implementation(project(":app:androidApp"))`、不能有 `applicationId`、
-Manifest 文件不能省。它在 Android Studio 里可以单独运行（Run Configuration 直接选该模块），
-跨端共享的业务页面仍然放 KMP 模块，不放这里。
+feature 是应用层模块：只依赖 `packages/*`，彼此不互相依赖，不发布 Maven（**别加 `brick.publishing`**）。
+对外只导出一个 `NavGraphBuilder` 扩展，app 那边一行 `orderScreen(...)` 接上。
 
 * [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
   you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.

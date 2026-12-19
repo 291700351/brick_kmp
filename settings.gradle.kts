@@ -54,7 +54,8 @@ fun loadLocalAll(path: String, block: File.() -> Unit) {
     }
     dir.listFiles()?.forEach {
         val fileName = it.name
-        if (!fileName.startsWith("_") || !fileName.endsWith("test")) {
+        // 下划线开头 = 模板目录，不参与构建；*test 结尾 = 测试用的临时模块
+        if (!fileName.startsWith("_") && !fileName.endsWith("test")) {
             if (it.isDirectory) {
                 block(it)
             }
@@ -71,5 +72,11 @@ loadLocalAll("packages") {
     }
 }
 
-
-
+//Load features module
+//  features/ 下每个目录 = 一个应用层 feature，注册成 :name（如 features/order -> :order）
+//  下划线开头的（features/_feature 模板）不会进来
+loadLocalAll("features") {
+    logger.quiet("> feature :$name auto include for build")
+    include(":$name")
+    project(":$name").projectDir = this.absoluteFile
+}
