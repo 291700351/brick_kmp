@@ -166,8 +166,19 @@ cp -r features/_feature features/order
 `settings.gradle.kts` 的 `loadLocalAll("features")` 自动扫到并注册成 `:order`，不用手写 `include`。
 详情见 [features/_feature/README.md](./features/_feature/README.md)。
 
-feature 是应用层模块：只依赖 `packages/*`，彼此不互相依赖，不发布 Maven（**别加 `brick.publishing`**）。
+feature 是应用层模块：只依赖 `packages/*` 和 `:core`，**彼此不互相依赖**，不发布 Maven（别加 `brick.publishing`）。
 对外只导出一个 `NavGraphBuilder` 扩展，app 那边一行 `orderScreen(...)` 接上。
+
+跨 feature 跳转走「`core` 放契约，app 层实现导航」：
+
+| 层 | 位置 | 内容 |
+|---|---|---|
+| 路由契约 | `core/.../navigation/AppRoutes.kt` | 路由字符串 + 参数 key 常量 |
+| 导航能力 | `core/.../navigation/AppNavigator.kt` | 类型化接口，只有方法签名 |
+| 实现 | `app/shared/.../navigation/NavControllerNavigator.kt` | 包着 `NavController`，栈参数在这决定 |
+| 装配 | `app/shared/.../navigation/AppNavHost.kt` | 唯一的 NavHost，四宿主共用 |
+
+页面只收 `() -> Unit` / `(T) -> Unit` 回调，既不 import 导航类型，也不 import 别人的 feature。
 
 * [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
   you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.

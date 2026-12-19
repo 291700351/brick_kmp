@@ -60,6 +60,8 @@ kotlin {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
+            // NavHost + AppNavHost（app 层的唯一导航装配点）
+            implementation(libs.navigation.compose)
             implementation(libs.compose.ui)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.uiToolingPreview)

@@ -52,6 +52,10 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
+            // 路由契约（AppRoutes）与 AppNavigator 都在这里，跨 feature 跳转靠它，
+            // 不要改成依赖别的 feature 模块
+            api(project(":core"))
+
             // feature 直接吃 packages 那一套：foundation -> network -> repo -> vm -> page
             api(project(":brick_foundation"))
             api(project(":brick_network"))

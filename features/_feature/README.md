@@ -36,6 +36,79 @@ cp -r features/_feature features/order
 依赖方向是单向的：`features/* -> packages/*`，**feature 之间不要互相依赖**。
 两个 feature 要共享东西（比如订单要被支付页引用），提到 `:core` 里去。
 
+## 跨 feature 跳转（本模板的 A 页要打开 B 页）
+
+三层，各管一段，**feature 之间永远不互相依赖**：
+
+| 层 | 放哪 | 内容 |
+|---|---|---|
+| 契约 | `:core` → `navigation/AppRoutes.kt` | 路由字符串 + 参数 key 常量 |
+| 能力 | `:core` → `navigation/AppNavigator.kt` | 类型化方法（`back()`、`openOrderDetail(id)`…），只有接口 |
+| 实现 | `app/shared` → `navigation/NavControllerNavigator.kt` | 包着 `NavController`，栈参数（`launchSingleTop`）写在这里 |
+
+feature 只碰前两层：
+
+```kotlin
+// 1. core 里加一行路由 + 一个构造器
+const val ARG_ORDER_ID = "orderId"
+const val ORDER_DETAIL = "feature/order/detail/{$ARG_ORDER_ID}"
+fun orderDetail(orderId: String) = "feature/order/detail/${orderId.encodeURLParameter()}"
+
+// 2. core 的 AppNavigator 加一个方法
+fun openOrderDetail(orderId: String)
+
+// 3. 本 feature 的 Navigation 里把方法引用透给页面
+DemoScreen(vm = vm, onBack = navigator::back, onOpenOrderDetail = navigator::openOrderDetail)
+```
+
+页面签名只收回调，**不 import 任何导航类型**，所以 `@Preview` 和 sandbox 都能跑。
+模板里的 `DemoScreen` 现在只有 `onBack`，要跳别的 feature 时就加一个回调参数：
+
+```kotlin
+fun DemoScreen(
+    vm: DemoViewModel,
+    onBack: () -> Unit,
+    onOpenOrderDetail: (String) -> Unit,   // 新增，由 DemoScreen 里的按钮调用
+)
+```
+
+app 那边组装一次：
+
+```kotlin
+val nav = rememberNavController()
+val navigator = remember(nav) { NavControllerNavigator(nav) }
+AppNavHost(startDestination = AppRoutes.DEMO, navController = nav) {
+    demoScreen(createViewModel = graph::demoViewModel, navigator = navigator)
+    // orderScreen(createViewModel = graph::orderViewModel, navigator = navigator)
+}
+```
+
+### 返回时带结果（B 选完回 A）
+
+这个**不走 navigator**——结果是给特定那一页的，天然只有一处消费，在 A 自己的 route 上订阅：
+
+```kotlin
+// B：选完
+nav.previousBackStackEntry?.savedStateHandle?.set("pickedId", id)
+nav.popBackStack()
+
+// A：composable(AppRoutes.DEMO) { entry -> } 里
+LaunchedEffect(entry) {
+    entry.savedStateHandle.getStateFlow<String?>("pickedId", null).collect { picked ->
+        if (picked != null) {
+            vm.onPicked(picked)
+            entry.savedStateHandle["pickedId"] = null   // 必须清，否则进程重建会再消费一次
+        }
+    }
+}
+```
+
+### 不要这样干
+
+- `implementation(project(":order"))` 让 feature 之间直连：编译图变成网，改一个 DTO 全量重编，第一个双向依赖出现后就收不住了
+- 把 `NavController` 传进 `DemoScreen`：页面只能在完整 app 里跑，preview 和 sandbox 全废
+- 用 `SharedFlow<NavEvent>` 做页面按钮跳转：类型丢了、编译期不检查、栈操作不可控。事件总线只留给非 UI 层触发跳转（401 踢登录、推送唤起）
+
 ## 三个容易踩的坑
 
 1. **不要加 `id("brick.publishing")`**：那是 `packages/` 的事，feature 不产出 Maven 产物。
