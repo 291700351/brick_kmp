@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import io.github.lee.brick.kmp.foundation.AppException
 import io.github.lee.brick.kmp.foundation.ResultStatus
 import io.github.lee.brick.kmp.foundation.warningOrNull
 import io.github.lee.brick.kmp.ui.DefaultEmpty
@@ -46,7 +47,7 @@ fun <T> PageContent(
     onDismissWarning: () -> Unit = {},
     loading: @Composable () -> Unit = { DefaultLoading() },
     empty: @Composable () -> Unit = { DefaultEmpty() },
-    failure: @Composable (message: String) -> Unit = { DefaultFailure(it, vm::refresh) },
+    failure: @Composable (error: AppException) -> Unit = { DefaultFailure(it.msg, vm::refresh) },
     content: @Composable (T) -> Unit,
 ) {
     val status by vm.state.collectAsState()
@@ -76,7 +77,7 @@ fun <T> PageContent(
  * @param refreshing 下拉刷新进行中。**不要**用 `ResultStatus.Loading` 表达刷新，
  *   那会把 state 打成 Loading，列表闪一下空白。
  * @param onRetry 失败态的重试，默认等同 [onRefresh]。
- * @param failure 错误态插槽，入参是已成文的提示语。
+ * @param failure 错误态插槽，入参是完整 [AppException]；要按 `code` 定制就取 `it.code`。
  */
 @Composable
 fun <T> PageContent(
@@ -88,7 +89,7 @@ fun <T> PageContent(
     onDismissWarning: () -> Unit = {},
     loading: @Composable () -> Unit = { DefaultLoading() },
     empty: @Composable () -> Unit = { DefaultEmpty() },
-    failure: @Composable (message: String) -> Unit = { DefaultFailure(it, onRetry) },
+    failure: @Composable (error: AppException) -> Unit = { DefaultFailure(it.msg, onRetry) },
     content: @Composable (T) -> Unit,
 ) {
     Column(modifier = modifier.fillMaxSize()) {

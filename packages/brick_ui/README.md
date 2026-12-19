@@ -81,14 +81,24 @@ RefreshableStatusContent(status, refreshing = vm.refreshing.collectAsStateWithLi
 `ResultStatus.Loading` 是 `data object`，拿它当刷新指示器会把 state 打成 Loading，
 列表闪一下空白。`refreshing: Boolean` 只让小转圈转，内容不动。
 
-## 对外签名里没有 `AppException`
+## `AppException` 只出现在插槽上，不出现在 widget 上
 
-`failure: @Composable (message: String) -> Unit`、`StatusBanner(message: String?)`——
-组件只收一句话，不收异常对象。
+分两类，别混：
 
-原因：把 `AppException` 递进 view，view 代码就能写 `if (error.code == -401) 去登录`，
-业务分支会慢慢漏进界面里。异常到话术的决策属于 VM（或 `brick_page`），组件只负责显示。
-`ResultStatus` 本身仍然作为入参——它在 `brick_foundation`，是全库共用的状态词汇，不是某一层的私有类型。
+| 位置 | 类型 | 理由 |
+|---|---|---|
+| `failure` 插槽 | `@Composable (AppException) -> Unit` | 这是页面最后一次能拿到 `code` 的地方，收窄成 `String` 不可逆 |
+| `DefaultFailure` | `(message: String, onRetry)` | 渲染叶子，只负责把一句话画出来，不该认识错误码 |
+| `StatusBanner` | `(message: String?)` | 同上，只画一条提示 |
+
+插槽给富类型、widget 收窄，是为了两边都不亏：页面想要 `if (it.code == -403) 无权限插图` 时拿得到 `code`，
+默认实现里一句 `DefaultFailure(it.msg, onRetry)` 就退回"只显示文案"。
+
+**别用插槽做跳转。** 会话失效（`-401`）走 `EventChannel` 的一次性事件或网络层全局拦截，
+在错误页里跳登录，每个页面都得抄同一段判断，而且会和"重试"按钮的操作互相打架。
+
+`DefaultFailure` 收 `String` 还有一个实际好处：本地校验失败、空态兜底文案这些不是异常的场景能直接用，
+不必为了满足签名去伪造一个 `AppException(code = 0, msg = ...)`。
 
 ## 默认 slot 的边界
 
