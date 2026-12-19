@@ -30,8 +30,8 @@ import androidx.compose.ui.unit.dp
  * 用常驻 inline bar 而不是 Snackbar——"刷新失败"在用户重新操作之前一直是有效的状态，
  * 不是瞬时事件；Snackbar 几秒后自动消失，用户很容易根本没看到。
  *
- * 实现细节：[warning] 变成 null 时退出动画期间内容不能变成空串，
- * 所以用 [lastShown] 兜住最后一次非空值，否则提示条会先"文字消失"再"高度收起"，闪一下。
+ * 实现细节：warning 变成 null 时退出动画期间内容不能变成空串，
+ * 所以用 lastShown 兜住最后一次非空值，否则提示条会先"文字消失"再"高度收起"，闪一下。
  *
  * @param message 为空时提示条隐藏。
  * @param onDismiss 关闭回调，通常把 state 里的 warning 清掉（重新 fetch 或本地忽略）。
