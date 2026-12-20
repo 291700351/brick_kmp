@@ -16,6 +16,10 @@ brick_foundation 基础设施：ApiResponse / AppException / ResultStatus / Exce
 brick_storage    存储层：KV 底座 + TTL JSON 缓存 + 内存 LRU（独立，不依赖 foundation）
                  给 brick_repo 的 cacheThenRemote 提供 fromCache / writeCache
 
+brick_datastore  DataStore 封装：KeyValueStore 适配 + 类型化偏好 + Flow 监听（依赖 storage）
+
+brick_db         加密 SQLite（SQLCipher）：迁移 + 口令生成，android / jvm / ios（独立）
+
 brick_ui         状态渲染层：ResultStatus 四态 + 提示条 + 下拉刷新（只依赖 foundation）
 
 brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（依赖 ui / vm / foundation）
@@ -32,6 +36,8 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 | `brick_storage`    | KV 底座、TTL JSON 缓存、LRU                                 | [README](./packages/brick_storage/README.md)    |
 | `brick_ui`         | 四态渲染、warning 提示条、下拉刷新容器                      | [README](./packages/brick_ui/README.md)         |
 | `brick_page`       | 一次性事件、触底分页、一屏拼装                              | [README](./packages/brick_page/README.md)       |
+| `brick_datastore`  | DataStore 适配、类型化偏好、Flow 监听                       | [README](./packages/brick_datastore/README.md)  |
+| `brick_db`         | 加密 SQLite（SQLCipher）、版本化迁移、口令生成              | [README](./packages/brick_db/README.md)         |
 
 错误码三段式（详见 foundation README）：
 
@@ -202,6 +208,10 @@ Cannot inline bytecode built with JVM target 17 into bytecode that is being buil
 ```
 
 规则：**新增模块时两个 jvmTarget 都要写**，模板 `packages/_brick` 和 `features/_feature` 里已经带好了。
+
+**唯一例外：`:brick_db`。** 它依赖的 sqlx4k 是 Java 21 字节码（class 65），所以跑它的单元测试和桌面端
+运行都需要 **JDK 21**（编译配置不变，仍输出 JVM 11）。`./gradlew :brick_db:jvmTest` 在 JDK 17 上会报
+`UnsupportedClassVersionError: class file version 65.0`，不是配置写错了。
 
 ### 跑起来：`features/demo`
 
