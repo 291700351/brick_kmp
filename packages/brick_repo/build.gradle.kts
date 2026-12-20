@@ -14,6 +14,10 @@ kotlin {
     jvm {
         // Maven Central 要求每个 JVM 产物带源码包
         withSourcesJar()
+        // 必须显式钉 11：jvmToolchain(17) 会把 jvm 目标的 jvmTarget 默认成 17，
+        // 而 commonMain 里的 inline（apiCall / mapData / launchSafe）跨模块内联时
+        // 版本必须一致，否则报 "Cannot inline bytecode built with JVM target 17 into ... 11"
+        compilerOptions { jvmTarget = JvmTarget.JVM_11 }
     }
     js {
         browser()

@@ -1,9 +1,15 @@
 # brick_ui
 
-状态到界面的映射层。**只做 `ResultStatus` 的四态渲染 + 三个容器，不做设计系统。**
+两块东西：**状态到界面的映射**（`ResultStatus` 四态 + 三个容器）和**设计系统 token**（`theme/`）。
 
-颜色、字体、圆角、间距全部走 `MaterialTheme`，由 App 注入。一旦在这里封装
-`BrickColors` / `BrickSpacing`，这个模块就会变成一个没人愿意引入的私有 UI 框架。
+组件本身只认 `MaterialTheme`，不认识任何 `Brick*` 类型——你完全可以只用组件、不套 `BrickTheme`，
+把 `BrickTheme` 换成自己的主题。`theme/` 是可选的上一层：它把默认配色、字阶、圆角、**间距**装进
+标准 `MaterialTheme` + 一个 `LocalBrickSpacing`，App 在最外层套一次就够。
+
+> 为什么 `theme/` 必须在这一层，别放回 `app/shared`：feature 模块（`features/*`）也要取间距和颜色，
+> 而 feature 依赖 `packages/*` + `:core`，**永远不能依赖 app**。放 app 里的结果就是 feature 里
+> `import io.github.lee.kmp.apps.brick.theme.BrickTheme` → `Unresolved reference 'theme'`。
+> 放这里，app 和所有 feature 看到的是同一份 token。
 
 依赖刻意收窄：只依赖 `brick_foundation` + Compose，**不依赖 `brick_vm`**。
 VM 层暴露的只是 `StateFlow<ResultStatus<T>>` 和 `Boolean`，组件收这两个类型就够，
@@ -17,6 +23,37 @@ VM 层暴露的只是 `StateFlow<ResultStatus<T>>` 和 `Boolean`，组件收这�
 | `StatusBanner.kt`             | `Success.warning` 的顶部提示条           |
 | `DefaultSlots.kt`             | 默认 loading / empty / failure 三种 slot |
 | `RefreshableStatusContent.kt` | 四态 + 下拉刷新，接 VM 的 `refreshing`   |
+| `theme/BrickColors.kt`        | 亮/暗两套 `ColorScheme`（品牌蓝 `0xFF175CD3`） |
+| `theme/BrickTypography.kt`    | 在 `Typography()` 上只改需要的几档（body 行高 24/20/18sp） |
+| `theme/BrickShapes.kt`        | 4 / 8 / 12 / 16 / 24 五档圆角 |
+| `theme/BrickSpacing.kt`       | 间距阶梯 `none..xxl` + `screenEdge` + `listItemVertical` |
+| `theme/BrickTheme.kt`         | `@Composable BrickTheme { }` 与 `object BrickTheme { spacing }` 同名并存 |
+
+
+## 设计系统：`BrickTheme`
+
+```kotlin
+BrickTheme {                       // 一次，App 最外层
+    val spacing = BrickTheme.spacing   // 之后任何 Composable 里都能取
+    Column(Modifier.padding(horizontal = spacing.screenEdge)) {
+        Text("标题", style = MaterialTheme.typography.titleLarge)   // 字阶走 MaterialTheme
+    }
+}
+```
+
+- **颜色 / 字阶 / 圆角从 `MaterialTheme` 取，不另开一套**。`BrickTheme` 内部就是标准 `MaterialTheme`，
+  所以 `Text`、`Scaffold`、`Snackbar`、第三方 Compose 库全都自动跟着变；`BrickTheme.colors` 这种转发层没必要写。
+- **间距是唯一的例外**，因为 M3 根本没有间距 token。用 `LocalBrickSpacing` 提供，
+  `BrickTheme.spacing` 是个 `@Composable` 属性（`staticCompositionLocalOf` + 默认值，没套主题也能用）。
+- 命名 `xxs..xxl` 而不是 `space4/space8`：数字命名会诱使人在中间插 `space6`，阶梯一旦被插值就不再是阶梯。
+- 不做动态取色（Material You）：品牌色是设计资产，不该被壁纸改掉。
+- 不打包字体文件（会拖大每个产物），`BrickTypography` 只调整系统字体的字号/行高/字重。
+
+feature 模块与 app 模块用的是同一份：
+
+```kotlin
+import io.github.lee.brick.kmp.ui.theme.BrickTheme
+```
 
 ## 核心决策：覆盖式，不是替换式
 

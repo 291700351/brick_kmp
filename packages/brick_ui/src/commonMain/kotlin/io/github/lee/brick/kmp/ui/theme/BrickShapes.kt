@@ -1,4 +1,4 @@
-package io.github.lee.kmp.apps.brick.theme
+package io.github.lee.brick.kmp.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes

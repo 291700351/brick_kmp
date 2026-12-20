@@ -180,6 +180,51 @@ feature 是应用层模块：只依赖 `packages/*` 和 `:core`，**彼此不互
 
 页面只收 `() -> Unit` / `(T) -> Unit` 回调，既不 import 导航类型，也不 import 别人的 feature。
 
+### 设计系统：`BrickTheme` 在 `packages/brick_ui`
+
+颜色 / 字阶 / 圆角 / 间距在 `packages/brick_ui/src/commonMain/.../ui/theme/`，包名
+`io.github.lee.brick.kmp.ui.theme`。**不要放回 `app/shared`**——feature 要取间距就得依赖 app，
+那是一条反向依赖，编译期直接 `Unresolved reference 'theme'`。
+
+App 最外层套一次 `BrickTheme { }`，页面里 `MaterialTheme.typography.*` + `BrickTheme.spacing.*`，
+颜色一律走 `MaterialTheme.colorScheme.*`。
+
+### JVM 目标：全仓 11，必须显式写
+
+所有模块（`packages/*`、`core`、`features/*`、`app/shared`）的 **jvm 和 android 两个目标都钉 `JvmTarget.JVM_11`**，
+`jvmToolchain(17)` 只决定用哪个 JDK 编译，**不会**替你设 jvmTarget——不写就是 17。
+
+踩过的坑：`brick_network` 的 jvm 目标漏了这行（默认 17），`features/demo` 写了 11，
+于是 `apiCall` 这种 `inline` 函数跨模块内联直接失败：
+
+```
+Cannot inline bytecode built with JVM target 17 into bytecode that is being built with JVM target 11.
+```
+
+规则：**新增模块时两个 jvmTarget 都要写**，模板 `packages/_brick` 和 `features/_feature` 里已经带好了。
+
+### 跑起来：`features/demo`
+
+`features/demo` 是一个完整的参考实现，把整条链路串起来，五个平台都能直接跑：
+
+```
+HomeScreen（设计系统自检 + 一个按钮）
+   └─ AppRoutes.HOME
+        ↓ nav.navigate(AppRoutes.DEMO)
+DemoScreen（PagingViewModel + PagingPage 列表，点条目）
+   └─ AppRoutes.DEMO
+        ↓ navigator.openDemoDetail(id)
+DemoDetailScreen（只证明 demoId 传过来了）
+   └─ AppRoutes.DEMO_DETAIL = "feature/demo/detail/{demoId}"
+```
+
+装配只有三处：`AppRoot` 里 `demoGraph(createViewModel = AppGraph::demoViewModel, navigator = navigator)`、
+`features/demo/build.gradle.kts`、`app/shared` 里一句 `implementation(project(":demo"))`。
+
+数据来自 `AppGraph` 的 **MockEngine**（两页假数据，`cursor` 就是页码），所以不需要先起 `:server`、
+也不受 Android 模拟器网络影响。换成真网络只改 `AppGraph` 里两行：把 `HttpClient(MockEngine)` 换成平台引擎
+（`HttpClient(OkHttp) { brickDefaults() }`，引擎依赖已在 `androidMain` / `jvmMain` 就位），把 `baseUrl` 换成真实地址。
+
 * [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
   you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
 
