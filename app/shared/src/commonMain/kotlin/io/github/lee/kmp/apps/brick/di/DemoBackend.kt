@@ -1,15 +1,24 @@
 package io.github.lee.kmp.apps.brick.di
 
+import io.github.lee.brick.kmp.log.BrickLog
+import io.github.lee.brick.kmp.log.w
 import io.github.lee.brick.kmp.network.BrickJson
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.random.Random
 
 /**
@@ -43,7 +52,7 @@ class DemoBackend {
     /** `/auth/me` 被成功调用的次数，只用于页面上显示"第几次"。 */
     private var meCalls: Int = 0
 
-    fun handle(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData =
+    suspend fun handle(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData =
         when (val path = request.url.encodedPath) {
             LOGIN_PATH -> login(scope, request)
             REFRESH_PATH -> refresh(scope, request)
@@ -54,9 +63,16 @@ class DemoBackend {
 
     //== 三个认证接口 =========================================================
 
-    private fun login(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData {
-        val body = request.decodeBody<MockLoginBody>()
-            ?: return scope.respondJson(jsonError(400, "请求体不是合法 JSON"))
+    private suspend fun login(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData {
+        val body = when (val parsed = request.decodeBody(MockLoginBody.serializer())) {
+            is BodyResult.Parsed -> parsed.value
+            // 400 用真的 HTTP 400：`apiCall` 会把后端 msg 原样带进 AppException，
+            // 界面就能显示"到底哪儿不对"，而不是一句笼统的"登录失败"
+            is BodyResult.Invalid -> return scope.respondJson(
+                jsonError(400, "登录请求体不可用：${parsed.reason}"),
+                HttpStatusCode.BadRequest,
+            )
+        }
 
         if (body.username != DEMO_USERNAME || body.password != DEMO_PASSWORD) {
             // 业务失败用 HTTP 200 + 非 0 code：这才是后端最常见的样子，
@@ -72,9 +88,14 @@ class DemoBackend {
         )
     }
 
-    private fun refresh(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData {
-        val body = request.decodeBody<MockRefreshBody>()
-            ?: return scope.respondJson(jsonError(400, "请求体不是合法 JSON"))
+    private suspend fun refresh(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData {
+        val body = when (val parsed = request.decodeBody(MockRefreshBody.serializer())) {
+            is BodyResult.Parsed -> parsed.value
+            is BodyResult.Invalid -> return scope.respondJson(
+                jsonError(400, "刷新请求体不可用：${parsed.reason}"),
+                HttpStatusCode.BadRequest,
+            )
+        }
 
         // 会话整体过期：真实后端到这里会直接拒绝（refresh token 有绝对有效期，或服务端主动作废），
         // 客户端必须回登录页，而不是拿着一堆换不动的旧凭证继续 401。
@@ -177,11 +198,70 @@ class DemoBackend {
     }
 }
 
-/** 请求体是 `ContentNegotiation` 序列化出来的文本；解不出来返回 null，让调用方按 400 处理。 */
-private inline fun <reified T> HttpRequestData.decodeBody(): T? {
-    val text = (body as? TextContent)?.text ?: return null
-    return runCatching { BrickJson.decodeFromString<T>(text) }.getOrNull()
+/**
+ * 请求体的解析结果：**失败要带原因**，不能只返回 null。
+ *
+ * 之前这里返回 `null`，调用方一律回一句"请求体不是合法 JSON"。空体、Content-Type 不对、
+ * 字段类型不符全都混成同一句话，排查时等于没有信息——只能靠改代码加打印。
+ */
+private sealed interface BodyResult<out T> {
+    data class Parsed<T>(val value: T) : BodyResult<T>
+    data class Invalid(val reason: String) : BodyResult<Nothing>
 }
+
+/**
+ * 把请求体读成字节再解码，而不是 `body as? TextContent`。
+ *
+ * 为什么这么写：`setBody(obj)` 走 `ContentNegotiation` 时确实是 `TextContent`，
+ * 但只要有任何一处手写 `setBody(byteArray)`、换了序列化插件、或者引擎/版本把 body 包成
+ * `ReadChannelContent`，`as? TextContent` 就变 null，mock 直接回 400——一个"演示后端"
+ * 却对**请求体的容器类型**这么挑，是隐患而不是特性。字节是无损的，所有 `OutgoingContent`
+ * 都能读，用 Ktor 自带的 [toByteArray]（它连 `WriteChannelContent` 也处理了）。
+ *
+ * 解不出来时把原因（偏移量/字段名）带回给调用方，并把原文脱敏后写进日志。
+ */
+private suspend fun <T> HttpRequestData.decodeBody(deserializer: DeserializationStrategy<T>): BodyResult<T> {
+    val bytes = body.toByteArray()
+    if (bytes.isEmpty()) return BodyResult.Invalid("请求体是空的")
+
+    val text = bytes.decodeToString()
+    return try {
+        BodyResult.Parsed(BrickJson.decodeFromString(deserializer, text))
+    } catch (e: SerializationException) {
+        BrickLog.w(TAG, "mock 后端解不出请求体：${e.message}；原文=${text.redacted()}")
+        BodyResult.Invalid(e.message?.take(REASON_LIMIT) ?: "不是合法 JSON")
+    } catch (e: IllegalArgumentException) {
+        // decodeToString 之外的编码问题、超长数字等，BrickJson 也可能抛这个
+        BrickLog.w(TAG, "mock 后端解不出请求体：${e.message}；原文=${text.redacted()}")
+        BodyResult.Invalid(e.message?.take(REASON_LIMIT) ?: "不是合法 JSON")
+    }
+}
+
+/**
+ * 打日志用：口令和 token 的值换成 `***`。
+ *
+ * 登录失败恰恰是最需要看请求体的时候，而这时请求体里正好有明文口令——
+ * 所以不能简单地把原文打出去，也不能因为怕泄漏就干脆不打。
+ */
+private fun String.redacted(): String {
+    val json = runCatching { BrickJson.parseToJsonElement(this) as? JsonObject }.getOrNull()
+        ?: return take(REDACT_PLAIN_LIMIT)
+    val masked = JsonObject(
+        json.mapValues { (key, value) ->
+            if (key in SENSITIVE_KEYS) JsonPrimitive(REDACTED) else value
+        },
+    )
+    return masked.toString()
+}
+
+private const val TAG: String = "DemoBackend"
+private const val REDACTED: String = "***"
+private const val REDACT_PLAIN_LIMIT: Int = 120
+
+/** 解析原因进 UI 前截断：kotlinx 的报错带整段 path，太长会撑爆提示条。 */
+private const val REASON_LIMIT: Int = 140
+private val SENSITIVE_KEYS: Set<String> = setOf("password", "refreshToken", "accessToken", "token")
+
 
 /** mock 的响应一律是 JSON：`apiCall` 靠这个头决定用哪个反序列化器。 */
 private fun MockRequestHandleScope.respondJson(
@@ -193,9 +273,18 @@ private fun MockRequestHandleScope.respondJson(
     headers = headersOf(HttpHeaders.ContentType, "application/json"),
 )
 
-/** 统一信封：`{"code":n,"msg":"...","data":null}`。 */
-private fun jsonError(code: Int, msg: String): String =
-    """{"code":$code,"msg":"$msg","data":null}"""
+/**
+ * 统一信封。
+ *
+ * 为什么不用字符串模板拼：`msg` 里出现一个 `"` 或换行，整段 JSON 就废了，
+ * 调用方拿到的是"响应结构与 ApiResponse 不符"，真正的原因被吃掉。
+ * 序列化器负责转义，这里只管塞值。
+ */
+private fun jsonError(code: Int, msg: String): String = buildJsonObject {
+    put("code", code)
+    put("msg", msg)
+    put("data", JsonNull)
+}.toString()
 
 private const val PAGE_ONE: String = """
 {"code":0,"msg":"ok","data":{"items":[

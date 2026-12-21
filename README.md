@@ -350,7 +350,7 @@ VM 不经过 app 的手：`DemoScreen` 的默认参数 `koinViewModel()` 直接�
 登出 → SessionState=LoggedOut(reason) → 删 secrets → onCleared() → 根页面换回登录页
 ```
 
-五个刻意的决定：
+六个刻意的决定：
 
 1. **登录页不是一条路由**。登录态是"整棵树要不要存在"的开关：按 `SessionState` 分支渲染后，
    未登录时主界面没有任何实例，退出登录也不用 `popUpTo(0)` 清栈（清栈这活每加一个入口就得记一次）。
@@ -364,9 +364,14 @@ VM 不经过 app 的手：`DemoScreen` 的默认参数 `koinViewModel()` 直接�
    `Unavailable`（断网 / 超时 / 5xx）→ 登录态不动。
    演示里 `DemoBackend` 的 refresh 链只允许换 2 次，点「调用 /auth/me」到第 7~8 次就能看到自动登出；
    「模拟被踢」按钮演示业务侧主动 `session.expire(REVOKED)`。
-4. **假后端有状态**（`DemoBackend`）。每个 access token 只给 2 次寿命，点第三次「调用 /auth/me」会 401 →
+5. **假后端有状态**（`DemoBackend`）。每个 access token 只给 2 次寿命，点第三次「调用 /auth/me」会 401 →
    刷新 → 重放；首页那一行结果和 Logcat 里的 `401 后已刷新并重放` 就是验收证据。
    固定 JSON 只能验证"能解出来"，验不了刷新有没有生效。
+6. **假后端按字节读请求体，不挑容器类型**。`body as? TextContent` 只在
+   "`setBody(对象)` + `ContentNegotiation`"这一条路径成立；手写 `setBody(byteArray)`、换序列化插件、
+   或引擎把 body 包成 `ReadChannelContent` 时都会变成 400，还只说一句"请求体不是合法 JSON"。
+   现在统一走 Ktor 的 `OutgoingContent.toByteArray()`，解不出来时把**具体原因**（偏移量、哪个字段）
+   回给调用方，日志里则打脱敏后的原文。
 
 Web 端没有 `SecretStore`（`brick_secrets` 明确不提供）：用 `InMemorySecretStore` 降级，
 刷新页面登录态就没了——这是刻意的，浏览器里能持久化的地方都是明文。
