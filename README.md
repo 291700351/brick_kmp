@@ -58,7 +58,7 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 | `-599..-100` | 传输层，值 = `-HTTP 状态码`（401 → `-401`）                          |
 | `-1..-5`     | SDK 内部码：UNKNOWN / SERIALIZATION / NETWORK / TIMEOUT / EMPTY_BODY |
 
-基础库测试（190 个用例）：
+基础库测试（201 个用例）：
 
 ```bash
 ./gradlew :brick_foundation:jvmTest
@@ -341,15 +341,16 @@ VM 不经过 app 的手：`DemoScreen` 的默认参数 `koinViewModel()` 直接�
 ```
 启动 → SecretSession.restore()          读各平台 SecretStore（Keystore / Keychain / 0600 文件）
      → SessionState.Unknown             首帧转圈，不闪登录页
-     → LoggedOut  → LoginScreen         登录页（不在 NavHost 里）
-     → LoggedIn   → MainScaffold        主界面 + NavHost
+     → LoggedOut(reason) → LoginScreen  登录页（不在 NavHost 里），reason 决定要不要提示"已过期"
+     → LoggedIn          → MainScaffold 主界面 + NavHost
 
 登录 → AuthApi.login（**裸**客户端）→ AuthRepository 转 TokenPair → SecretSession.login() 落盘
 请求 → BrickAuth 自动加 Authorization → 401 → SecretSession.refresh()（裸客户端）→ 重放一次
-登出 → SessionState=LoggedOut → 删 secrets → onCleared() → 根页面换回登录页
+刷新 → Rotated 换 token 重放｜Unavailable 保留登录态等下次｜**Rejected 强制登出**
+登出 → SessionState=LoggedOut(reason) → 删 secrets → onCleared() → 根页面换回登录页
 ```
 
-四个刻意的决定：
+五个刻意的决定：
 
 1. **登录页不是一条路由**。登录态是"整棵树要不要存在"的开关：按 `SessionState` 分支渲染后，
    未登录时主界面没有任何实例，退出登录也不用 `popUpTo(0)` 清栈（清栈这活每加一个入口就得记一次）。
@@ -358,6 +359,11 @@ VM 不经过 app 的手：`DemoScreen` 的默认参数 `koinViewModel()` 直接�
    `AUTH_RAW_CLIENT` 那条是裸的。
 3. **`Session` 和 `TokenProvider` 是同一个 `SecretSession` 实例**（`appModule` 里三条 `single` 指向它）。
    两条各自 `new` 一个，就会出现"UI 认为已登录、请求却没带 token"这种最难查的 bug。
+4. **刷新失败分三态，只有"后端明确拒绝"才登出**。`refreshCall` 返回 `RefreshOutcome`：
+   `Rotated` 换 token 重放；`Rejected` → `LoggedOut(EXPIRED)`，UI 自动回登录页并提示"登录已过期"；
+   `Unavailable`（断网 / 超时 / 5xx）→ 登录态不动。
+   演示里 `DemoBackend` 的 refresh 链只允许换 2 次，点「调用 /auth/me」到第 7~8 次就能看到自动登出；
+   「模拟被踢」按钮演示业务侧主动 `session.expire(REVOKED)`。
 4. **假后端有状态**（`DemoBackend`）。每个 access token 只给 2 次寿命，点第三次「调用 /auth/me」会 401 →
    刷新 → 重放；首页那一行结果和 Logcat 里的 `401 后已刷新并重放` 就是验收证据。
    固定 JSON 只能验证"能解出来"，验不了刷新有没有生效。

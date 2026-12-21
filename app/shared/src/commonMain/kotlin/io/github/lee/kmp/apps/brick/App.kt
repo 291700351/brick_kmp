@@ -76,9 +76,12 @@ internal fun AppRoot() {
         // 启动读一次本地登录态。restore() 幂等：重组 / Activity 重建重复调也不会反复读 Keystore
         LaunchedEffect(session) { session.restore() }
 
-        when (state) {
+        // 先取成局部变量再 when：`state` 是委托属性（by collectAsState()），直接在里面智能转换不成立
+        when (val current = state) {
             SessionState.Unknown -> BootScreen()
-            SessionState.LoggedOut -> LoginScreen()
+            // 带上退出原因：刷新被后端拒绝（EXPIRED）或被踢（REVOKED）时，登录页要解释一句，
+            // 否则用户只会觉得"我明明登录着，怎么突然回登录页了"
+            is SessionState.LoggedOut -> LoginScreen(reason = current.reason)
             is SessionState.LoggedIn -> MainScaffold()
         }
     }

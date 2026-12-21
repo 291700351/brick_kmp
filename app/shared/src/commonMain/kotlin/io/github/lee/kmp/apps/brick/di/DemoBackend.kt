@@ -35,6 +35,9 @@ class DemoBackend {
     /** 当前 access token 还能被用几次。用完就 401，逼客户端走刷新。 */
     private var accessUsesLeft: Int = 0
 
+    /** 当前这条 refresh 链已经换过几次凭证。超过 [REFRESH_MAX_ROTATIONS] 就当作会话整体过期。 */
+    private var refreshRotations: Int = 0
+
     private var sequence: Int = 0
 
     /** `/auth/me` 被成功调用的次数，只用于页面上显示"第几次"。 */
@@ -62,6 +65,7 @@ class DemoBackend {
         }
 
         val issued = issue()
+        refreshRotations = 0 // 新登录 = 新会话，refresh 预算重新给
         return scope.respondJson(
             """{"code":0,"msg":"ok","data":{"accessToken":"${issued.access}",""" +
                 """"refreshToken":"${issued.refresh}","userTag":"$DEMO_USERNAME"}}""",
@@ -72,11 +76,25 @@ class DemoBackend {
         val body = request.decodeBody<MockRefreshBody>()
             ?: return scope.respondJson(jsonError(400, "请求体不是合法 JSON"))
 
+        // 会话整体过期：真实后端到这里会直接拒绝（refresh token 有绝对有效期，或服务端主动作废），
+        // 客户端必须回登录页，而不是拿着一堆换不动的旧凭证继续 401。
+        // 演示里点「调用 /auth/me」到第 7~8 次就会走到这里。
+        if (refreshRotations >= REFRESH_MAX_ROTATIONS) {
+            accessToken = null
+            refreshToken = null
+            accessUsesLeft = 0
+            return scope.respondJson(
+                jsonError(CODE_SESSION_EXPIRED, "登录已过期，请重新登录"),
+                HttpStatusCode.Unauthorized,
+            )
+        }
+
         // refresh token 是一次性的：换过之后再拿旧的来，直接 401（真实后端会把整个会话踢掉）
         if (body.refreshToken.isBlank() || body.refreshToken != refreshToken) {
             return scope.respondJson(jsonError(401, "refresh token 无效或已被使用"), HttpStatusCode.Unauthorized)
         }
 
+        refreshRotations++
         val issued = issue()
         return scope.respondJson(
             """{"code":0,"msg":"ok","data":{"accessToken":"${issued.access}",""" +
@@ -143,7 +161,13 @@ class DemoBackend {
         /** 业务码：账号或密码错误。正数归后端，与 `AppException.code` 的约定一致。 */
         const val CODE_BAD_CREDENTIALS: Int = 1001
 
+        /** 业务码：会话整体过期。演示里作为 401 的 `msg` 返回，客户端只按 HTTP 401 分类。 */
+        const val CODE_SESSION_EXPIRED: Int = 1002
+
         private const val ACCESS_MAX_USES: Int = 2
+
+        /** 一条 refresh 链最多换几次。换成真后端时这条限制对应"refresh token 的绝对有效期"。 */
+        private const val REFRESH_MAX_ROTATIONS: Int = 2
         private const val BEARER_PREFIX: String = "Bearer "
 
         private const val LOGIN_PATH: String = "/auth/login"

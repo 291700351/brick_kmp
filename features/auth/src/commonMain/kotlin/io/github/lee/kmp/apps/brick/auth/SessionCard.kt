@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.lee.brick.kmp.foundation.ResultStatus
+import io.github.lee.brick.kmp.session.LogoutReason
 import io.github.lee.brick.kmp.session.Session
 import io.github.lee.brick.kmp.session.SessionState
 import io.github.lee.brick.kmp.ui.theme.BrickTheme
@@ -55,7 +56,8 @@ fun SessionCard(modifier: Modifier = Modifier) {
         Text(
             text = when (val current = state) {
                 SessionState.Unknown -> "读取本地登录态中…"
-                SessionState.LoggedOut -> "未登录"
+                // 原因码也显示出来：这一行的作用就是让人一眼看出"是自己退出的还是被踢的"
+                is SessionState.LoggedOut -> "未登录 · reason=${current.reason}"
                 is SessionState.LoggedIn -> "已登录 · userTag=${current.userTag ?: "(未返回)"}"
             },
             style = MaterialTheme.typography.bodySmall,
@@ -95,6 +97,15 @@ fun SessionCard(modifier: Modifier = Modifier) {
                 enabled = state is SessionState.LoggedIn,
             ) {
                 Text("退出登录")
+            }
+
+            // 模拟"账号在别处登录/被停用"：业务侧主动踢人，走的是和 refresh 被拒同一条清理路径，
+            // 只是原因码不同（登录页会显示另一句提示）
+            TextButton(
+                onClick = { scope.launch { session.expire(LogoutReason.REVOKED) } },
+                enabled = state is SessionState.LoggedIn,
+            ) {
+                Text("模拟被踢")
             }
         }
 

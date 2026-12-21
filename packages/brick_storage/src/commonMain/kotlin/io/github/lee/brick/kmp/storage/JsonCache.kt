@@ -3,6 +3,7 @@ package io.github.lee.brick.kmp.storage
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 
 /**
@@ -63,12 +64,26 @@ class JsonCache<T>(
         val entry = CacheEntry(v = SCHEMA_VERSION, at = clock(), data = value)
         val raw = runCatching { json.encodeToString(CacheEntry.serializer(serializer), entry) }
             .getOrNull() ?: return
-        runCatching { store.putString(key, raw) }
+        // 不写 runCatching：它的 Result 在语句位置会被报"未使用返回值"，而这个 Result 本来就要丢。
+        // 取消要原样抛出，否则会把协程取消吞在这层「尽力而为」里。
+        try {
+            store.putString(key, raw)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // 缓存写不进去（磁盘满、权限、序列化）不该影响主流程
+        }
     }
 
     /** 手动失效（退出登录、删除后清列表）。 */
     suspend fun invalidate() {
-        runCatching { store.remove(key) }
+        try {
+            store.remove(key)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // 删不掉也不该让调用方失败：下次 read 仍会按 TTL 判断
+        }
     }
 
     private fun isExpired(at: Long): Boolean {

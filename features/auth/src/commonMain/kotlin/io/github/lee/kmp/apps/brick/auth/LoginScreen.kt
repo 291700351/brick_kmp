@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.lee.brick.kmp.session.LogoutReason
 import io.github.lee.brick.kmp.ui.theme.BrickTheme
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -37,14 +38,20 @@ import org.koin.compose.viewmodel.koinViewModel
  * 每加一个入口都要记得清；改成按 `SessionState` 分支渲染后，栈天然是空的。
  *
  * 页面只收回调、只读 VM 状态：`@Preview` 里套一个假 VM 就能单独预览。
+ *
+ * @param reason 上一次为什么退出登录（由 `AppRoot` 从 `SessionState.LoggedOut` 带下来）。
+ *   只有 [LogoutReason.EXPIRED] / [LogoutReason.REVOKED] 才需要在页面上解释一句，
+ *   用户自己点退出的不需要被再通知一次"你退出了"。
  */
 @Composable
 fun LoginScreen(
     modifier: Modifier = Modifier,
+    reason: LogoutReason = LogoutReason.NONE,
     vm: LoginViewModel = koinViewModel(),
 ) {
     val state by vm.state.collectAsState()
     val spacing = BrickTheme.spacing
+    val notice = reason.notice()
 
     // 密码框用 `OutlinedSecureTextField`：Compose 1.9 起 `PasswordVisualTransformation` 已 deprecated，
     // 官方给的安全输入入口只吃 `TextFieldState`（它自己负责遮蔽、禁复制/截图等平台行为）。
@@ -65,6 +72,14 @@ fun LoginScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 Text("登录", style = MaterialTheme.typography.headlineSmall)
+                if (notice != null) {
+                    // 过期/被踢是"系统把你送回来"，必须解释，否则用户会以为自己点错了
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Text(
                     text = "演示账号 demo / 123456，密码错一次能看到业务码 1001 的处理",
                     style = MaterialTheme.typography.bodySmall,
@@ -127,4 +142,16 @@ fun LoginScreen(
             )
         }
     }
+}
+
+/**
+ * 退出原因 → 页面提示文案。
+ *
+ * 文案属于 UI 语言，所以不放 `brick_session`；那边只给原因码。
+ * `NONE` / `USER` 返回 null：本来就没登录过、或者用户自己点的退出，都不需要解释。
+ */
+private fun LogoutReason.notice(): String? = when (this) {
+    LogoutReason.NONE, LogoutReason.USER -> null
+    LogoutReason.EXPIRED -> "登录已过期，请重新登录"
+    LogoutReason.REVOKED -> "账号已在其他设备登录，或登录状态被停用"
 }
