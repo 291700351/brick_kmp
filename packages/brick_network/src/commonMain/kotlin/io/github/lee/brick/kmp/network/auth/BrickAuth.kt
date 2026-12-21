@@ -2,6 +2,7 @@ package io.github.lee.brick.kmp.network.auth
 
 import io.github.lee.brick.kmp.log.BrickLog
 import io.github.lee.brick.kmp.log.d
+import io.github.lee.brick.kmp.log.w
 import io.ktor.client.plugins.api.Send
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.request.HttpRequestBuilder
@@ -10,6 +11,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.util.AttributeKey
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.cancellation.CancellationException
 
 /** BrickAuth 的配置。默认值就是"标准 JWT + Bearer"那一套。 */
 class BrickAuthConfig {
@@ -79,8 +81,16 @@ val BrickAuth = createClientPlugin("BrickAuth", ::BrickAuthConfig) {
         val staleToken = request.attributes.getOrNull(UsedTokenKey)
         if (!refreshIfNeeded(provider, refreshMutex, staleToken)) return@on call
 
-        // 旧响应必须先读掉：body 不消费，连接就不会还回池子，长连接会被慢慢占满
-        runCatching { call.response.bodyAsText() }
+        // 旧响应必须先读掉：body 不消费，连接就不会还回池子，长连接会被慢慢占满。
+        // 这里不用 runCatching：它的 Result 在语句位置会触发 "Unused return value" 警告，
+        // 而这个 Result 本来就要丢；取消异常必须原样抛出，否则会把协程取消吞掉。
+        try {
+            call.response.bodyAsText()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            BrickLog.w(TAG, "读取被丢弃的 401 响应体失败：${e.message}")
+        }
 
         applyAuthHeader(request, headerName, headerPrefix, provider.accessToken())
         request.attributes.put(ReplayCountKey, replayCount + 1)

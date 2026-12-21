@@ -7,20 +7,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.lee.brick.kmp.ui.theme.BrickTheme
 import org.koin.compose.viewmodel.koinViewModel
@@ -41,6 +45,15 @@ fun LoginScreen(
 ) {
     val state by vm.state.collectAsState()
     val spacing = BrickTheme.spacing
+
+    // 密码框用 `OutlinedSecureTextField`：Compose 1.9 起 `PasswordVisualTransformation` 已 deprecated，
+    // 官方给的安全输入入口只吃 `TextFieldState`（它自己负责遮蔽、禁复制/截图等平台行为）。
+    // 文本因此由这个 state 持有，单向同步给 VM——VM 仍是"提交时唯一的数据来源"，但不再逐字符回写；
+    // 预填值取自 VM 的演示常量，两边不会漂。
+    val passwordState = remember { TextFieldState(LoginViewModel.DEMO_PASSWORD) }
+    LaunchedEffect(passwordState, vm) {
+        snapshotFlow { passwordState.text.toString() }.collect(vm::onPasswordChange)
+    }
 
     Scaffold(modifier = modifier) { inner ->
         Column(
@@ -69,13 +82,10 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            OutlinedTextField(
-                value = state.password,
-                onValueChange = vm::onPasswordChange,
+            OutlinedSecureTextField(
+                state = passwordState,
                 label = { Text("密码") },
-                singleLine = true,
                 enabled = !state.submitting,
-                visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Done,

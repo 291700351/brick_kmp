@@ -6,6 +6,7 @@ import io.github.lee.brick.kmp.foundation.ExceptionMapper
 import io.github.lee.brick.kmp.foundation.ResultStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * 缓存优先 + 远端刷新（stale-while-revalidate），发射序列：
@@ -37,8 +38,15 @@ fun <T> cacheThenRemote(
 
     when (val remote = safeCall(mapper, isEmpty, fromRemote)) {
         is ResultStatus.Success -> {
-            val result = runCatching { writeCache(remote.data) }
-            result.isSuccess
+            // 写缓存是尽力而为：缓存写坏了不该把这次拿到的远端结果也废掉（下次请求会重写）。
+            // 不用 runCatching 是为了不留下一个没人看的 Result；取消要原样抛出。
+            try {
+                writeCache(remote.data)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // 忽略：缓存失败不影响本次结果
+            }
             emit(remote)
         }
 

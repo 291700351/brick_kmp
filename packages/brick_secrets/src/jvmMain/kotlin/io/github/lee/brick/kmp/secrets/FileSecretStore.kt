@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -20,7 +21,7 @@ import java.nio.file.attribute.PosixFilePermissions
  *
  * 三个实现细节：
  * - 写入走 tmp + `ATOMIC_MOVE`：写到一半断电不会留下半个 JSON，从而不会"口令丢了但库里还有数据"；
- * - 目录 `0700`、文件 `0600`，Windows 上 POSIX 权限不支持，`runCatching` 吞掉（那边靠 ACL，默认也是当前用户）；
+ * - 目录 `0700`、文件 `0600`，Windows 上 POSIX 权限不支持，`restrict()` 里吞掉（那边靠 ACL，默认也是当前用户）；
  * - 文件存在但不是合法 JSON 时**抛异常**：宁可炸，也不要静默返回空 map 把已有口令覆盖掉。
  */
 class FileSecretStore(
@@ -67,7 +68,18 @@ class FileSecretStore(
     }
 
     private fun restrict(path: Path, spec: String) {
-        runCatching { Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(spec)) }
+        // 尽力而为：Windows / FAT / 部分容器挂载不是 POSIX 文件系统，抛 UnsupportedOperationException；
+        // 只读挂载抛 IOException；装了 SecurityManager 时还有 SecurityException。
+        // 权限位收不紧不能反过来让"存密码"这件事失败，所以这里明确吞掉（返回值也不留，避免未用警告）。
+        try {
+            Files.setPosixFilePermissions(path, PosixFilePermissions.fromString(spec))
+        } catch (_: UnsupportedOperationException) {
+            // 非 POSIX 文件系统：那边靠 ACL 兜底（默认就是当前用户独占）
+        } catch (_: IOException) {
+            // 收不紧就算了，文件内容已经写完了
+        } catch (_: SecurityException) {
+            // 同上
+        }
     }
 
     private companion object {

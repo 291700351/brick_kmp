@@ -25,8 +25,6 @@ import io.github.lee.kmp.apps.brick.navigation.AppNavHost
 import io.github.lee.kmp.apps.brick.navigation.AppRoutes
 import io.github.lee.kmp.apps.brick.navigation.NavControllerNavigator
 import io.github.lee.kmp.apps.brick.ui.HomeScreen
-import org.koin.compose.KoinContext
-import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 
 /**
@@ -36,7 +34,7 @@ import org.koin.compose.koinInject
  * Web `ComposeViewport { App() }`、iOS `ComposeUIViewController { App() }`。
  *
  * **容器不在这里启动**：各宿主入口调 `startBrickKoin()`（Android 在 `Application.onCreate`），
- * 这里只把已有的容器接进组合树（[KoinContext]），不负责 start / close。
+ * 这里也不再把容器"接进组合树"——Koin 4.2 起 Compose 默认就取全局容器，不负责 start / close。
  *
  * 为什么不让 `App()` 自己 start：
  * 1. Android 上 `Application.onCreate` 才是进程级时机，放 `setContent` 会被 Activity 重建反复 close/open，
@@ -46,15 +44,12 @@ import org.koin.compose.koinInject
  */
 @Composable
 fun App() {
-    // getKoin() 取组合树里最近的容器：宿主 startKoin 的那个，或 @Preview 里临时套的那个
-    val koin = getKoin()
-    KoinContext(koin) {
-        // 这里**不需要**补 ViewModelStoreOwner：org.jetbrains.androidx.lifecycle 2.11 的
-        // `LocalViewModelStoreOwner` 已经是非空类型（各平台都会提供一个默认 owner），
-        // 所以登录页虽然活在 NavHost 之外，它的 `koinViewModel()` 照样能取到 VM。
-        // 早先版本要手动 provide 一个，2.11 起那层兜底是死代码。
-        AppRoot()
-    }
+    // 这里不再套 `KoinContext { }`：Koin 4.2 把它标成 deprecated，理由是真的不需要了——
+    // `LocalKoinScopeContext` 的默认值就是 `KoinPlatform.getKoin().scopeRegistry.rootScope`，
+    // 而宿主早在组合之前就 `startBrickKoin()` 了，所以下面的 `koinInject()` / 登录页的 `koinViewModel()`
+    // 直接从全局容器解析得到。@Preview 想脱离宿主预览，用
+    // `KoinApplicationPreview(application = { modules(appModule) }) { AppRoot() }`。
+    AppRoot()
 }
 
 /**
