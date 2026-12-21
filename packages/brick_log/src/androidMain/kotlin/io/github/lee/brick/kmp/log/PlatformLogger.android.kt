@@ -21,8 +21,14 @@ actual fun platformLogger(): Logger = object : Logger {
             LogLevel.NONE -> Unit
         }
     }
-
-    private companion object {
-        const val MAX_TAG_LENGTH = 23
-    }
 }
+
+/**
+ * 23 是 `android.util.Log` 的 tag 上限。
+ *
+ * 不能用 `Log.MAX_TAG_LENGTH`：那个常量在 AOSP 里是 `@hide`，**不在公开 SDK 的 android.jar 里**，
+ * 引用会直接 `Unresolved reference`（只在系统内部代码可见）。只能自己写死这个数字。
+ *
+ * 也不能写成匿名 object 里的 `companion object`：Kotlin 不允许 object 表达式带伴生对象。
+ */
+private const val MAX_TAG_LENGTH: Int = 23

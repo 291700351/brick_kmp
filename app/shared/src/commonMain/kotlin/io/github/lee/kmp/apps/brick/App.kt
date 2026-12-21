@@ -8,16 +8,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.lee.brick.kmp.session.Session
@@ -53,23 +49,12 @@ fun App() {
     // getKoin() 取组合树里最近的容器：宿主 startKoin 的那个，或 @Preview 里临时套的那个
     val koin = getKoin()
     KoinContext(koin) {
-        // 非 Android 平台没有谁自动提供 ViewModelStoreOwner（Android 的是 ComponentActivity 给的）。
-        // 主界面里的页面都活在 NavHost 里，每层 entry 自带一个；但**登录页在 NavHost 之外**，
-        // 它的 `koinViewModel()` 会因为没有 owner 直接抛 "No ViewModelStoreOwner was provided"。
-        // 只在缺失时补一个，Android 上仍然用 Activity 的那个（不然会丢掉 SavedStateHandle 的恢复能力）。
-        val existing = LocalViewModelStoreOwner.current
-        if (existing != null) {
-            AppRoot()
-        } else {
-            val owner = remember { AppViewModelStoreOwner() }
-            CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { AppRoot() }
-        }
+        // 这里**不需要**补 ViewModelStoreOwner：org.jetbrains.androidx.lifecycle 2.11 的
+        // `LocalViewModelStoreOwner` 已经是非空类型（各平台都会提供一个默认 owner），
+        // 所以登录页虽然活在 NavHost 之外，它的 `koinViewModel()` 照样能取到 VM。
+        // 早先版本要手动 provide 一个，2.11 起那层兜底是死代码。
+        AppRoot()
     }
-}
-
-/** 只为"NavHost 之外的页面"兜底的容器；跟着 `App()` 的组合存活，不跨进程。 */
-private class AppViewModelStoreOwner : ViewModelStoreOwner {
-    override val viewModelStore: ViewModelStore = ViewModelStore()
 }
 
 /**

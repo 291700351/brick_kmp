@@ -55,8 +55,11 @@ kotlin {
             // 只在 brickDefaults() 内部 install，公共签名里没有，降到 implementation
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
-            // Logging 插件只在 brickDefaults() 内部 install，公共签名里没有，降到 implementation
-            implementation(libs.ktor.client.logging)
+            // 必须是 api：`createHttpClient(logLevel = ...)` / `brickDefaults(logLevel = ...)` 的**公共签名**
+            // 就是 Ktor 的 `io.ktor.client.plugins.logging.LogLevel`，还给了 `LogLevel.toKtor()`。
+            // 写成 implementation 时 App 侧只在自己的模块里编译才报
+            // "Cannot access class 'io.ktor.client.plugins.logging.LogLevel'"
+            api(libs.ktor.client.logging)
             api(libs.kotlinx.serialization.json)
         }
         // 引擎实现只能 implementation：写成 api 会把 Android 的 okhttp 塞进 iOS 的公共元数据，
