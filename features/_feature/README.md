@@ -31,6 +31,7 @@ cp -r features/_feature features/order
 | `DemoRepository.kt` | 信封 → `ResultStatus` + `Page` | 不碰 Compose |
 | `DemoViewModel.kt` | 游标、去重、`PagingViewModel` 子类 | 不持有 `HttpClient` 以外的平台对象 |
 | `DemoScreen.kt` | 四态 + 分页 + 自己的 topBar | 不包全局 `Scaffold` |
+| `DemoDi.kt` | 本 feature 的 Koin 模块：`Api` / `Repo` / `viewModelOf(::VM)` | 不往这里放别人的依赖，也不写 `HttpClient` |
 | `DemoNavigation.kt` | `NavGraphBuilder` 扩展，feature 的唯一出口 | 不导出 `Repository` / `Api` |
 
 依赖方向是单向的：`features/* -> packages/*`，**feature 之间不要互相依赖**。
@@ -58,7 +59,7 @@ fun orderDetail(orderId: String) = "feature/order/detail/${orderId.encodeURLPara
 fun openOrderDetail(orderId: String)
 
 // 3. 本 feature 的 Navigation 里把方法引用透给页面
-DemoScreen(vm = vm, onBack = navigator::back, onOpenOrderDetail = navigator::openOrderDetail)
+DemoScreen(onBack = navigator::back, onOpenOrderDetail = navigator::openOrderDetail)
 ```
 
 页面签名只收回调，**不 import 任何导航类型**，所以 `@Preview` 和 sandbox 都能跑。
@@ -66,7 +67,7 @@ DemoScreen(vm = vm, onBack = navigator::back, onOpenOrderDetail = navigator::ope
 
 ```kotlin
 fun DemoScreen(
-    vm: DemoViewModel,
+    vm: DemoViewModel = koinViewModel(),   // 默认从容器取，调用方不用管
     onBack: () -> Unit,
     onOpenOrderDetail: (String) -> Unit,   // 新增，由 DemoScreen 里的按钮调用
 )
@@ -78,8 +79,8 @@ app 那边组装一次：
 val nav = rememberNavController()
 val navigator = remember(nav) { NavControllerNavigator(nav) }
 AppNavHost(startDestination = AppRoutes.DEMO, navController = nav) {
-    demoScreen(createViewModel = graph::demoViewModel, navigator = navigator)
-    // orderScreen(createViewModel = graph::orderViewModel, navigator = navigator)
+    demoScreen(navigator = navigator)
+    // orderScreen(navigator = navigator)
 }
 ```
 
@@ -114,9 +115,31 @@ LaunchedEffect(entry) {
 1. **不要加 `id("brick.publishing")`**：那是 `packages/` 的事，feature 不产出 Maven 产物。
 2. **不要加 `iosX64()`**：`org.jetbrains.androidx.lifecycle` 没有 iosX64 变体，配置期就 404。
    桌面端 iOS 模拟器用 `iosSimulatorArm64()` 就够。
-3. **`viewModel { }` 的 import 是 `androidx.lifecycle.viewmodel.compose.viewModel`，
-   但依赖必须是 `org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose`**（multiplatform 版）。
-   用 `androidx.lifecycle:` 那个 Android 专属坐标，js/wasm 目标会解析失败。
+3. **VM 用 `koinViewModel()` 取，不要再用 `viewModel { createViewModel() }`**：
+   后者要求调用方（app 层）先造好 VM，等于把 feature 的构造参数暴露出去；
+   `koinViewModel()` 只认容器里的定义，feature 内部改构造函数，app 一行都不用动。
+   （`koinViewModel` 来自 `koin-compose-viewmodel`，这里已声明；`koin-core` 由 `:core` 带过来。）
+
+## 本 feature 的依赖图
+
+`DemoDi.kt` 是这一屏的唯一装配点，app 只看见一个 `demoModule`：
+
+```kotlin
+val demoModule = module {
+    single { DemoApi(get(), baseUrl = MOCK_BASE_URL) }   // get() 拿 appModule 的 HttpClient
+    single { DemoRepository(get()) }
+    viewModelOf(::DemoViewModel)                          // 页面里 koinViewModel() 取
+}
+```
+
+复制模板后：
+
+1. 文件改名 `OrderDi.kt`，`val orderModule = module { ... }`，类名同步换；
+2. `app/shared/App.kt` 里加一项：`modules(appModule, demoModule, orderModule)`；
+3. `app/shared/build.gradle.kts` 加 `implementation(project(":order"))`。
+
+作用域约定：`HttpClient` 这类重对象一定 `single`（重复创建 = 多套连接池）；无状态工具用 `factory`；
+ViewModel 一律 `viewModelOf(::Xxx)`，让生命周期跟着 `ViewModelStoreOwner` 走。
 
 ## 能单独运行吗
 

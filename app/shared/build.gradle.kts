@@ -78,6 +78,10 @@ kotlin {
             implementation(project(":demo"))
             // AppGraph 里的 MockEngine（换成真网络时删掉，改用平台引擎）
             implementation(libs.ktor.client.mock)
+            // KoinApplication：整个 app 的容器只在这里起一次
+            implementation(libs.koin.compose)
+            // koinViewModel()（feature 页面里用，声明在这里是为了 app 层也能直接取 VM）
+            implementation(libs.koin.compose.viewmodel)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

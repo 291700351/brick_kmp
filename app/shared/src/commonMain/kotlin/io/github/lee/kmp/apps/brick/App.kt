@@ -10,20 +10,34 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.lee.kmp.apps.brick.demo.demoGraph
+import io.github.lee.kmp.apps.brick.demo.demoModule
+import io.github.lee.kmp.apps.brick.di.appModule
 import io.github.lee.kmp.apps.brick.navigation.AppNavHost
 import io.github.lee.kmp.apps.brick.navigation.AppRoutes
 import io.github.lee.kmp.apps.brick.navigation.NavControllerNavigator
 import io.github.lee.brick.kmp.ui.theme.BrickTheme
+import org.koin.compose.KoinApplication
 import io.github.lee.kmp.apps.brick.ui.HomeScreen
 
 /**
- * 四个宿主（android / desktop / web / ios）的唯一入口，内容全在 [AppRoot]。
+ * 四个宿主（android / desktop / web / ios）的唯一入口。
  *
  * 宿主只管"容器"：Android `setContent { App() }`、桌面 `Window { App() }`、
  * Web `ComposeViewport { App() }`、iOS `ComposeUIViewController { App() }`。
+ *
+ * 依赖容器在这里起一次（[KoinApplication] 只在首次组合时 startKoin，dispose 时 close）。
+ * 为什么不在四个宿主里各写一遍 `startKoin { }`：那样是四份重复代码 + 四个可能写漏的入口，
+ * 而容器本来就只服务 UI 树，放在 UI 树根部最准确。等 Android 有真正的 `Application` 类、
+ * 需要在 UI 起来之前用容器（比如 WorkManager / 通知）时，再改成宿主 `startKoin` + 这里 `KoinContext`。
+ *
+ * 接一个 feature = 在 `modules(...)` 里加一个模块。
  */
 @Composable
-fun App() = AppRoot()
+fun App() = KoinApplication(application = {
+    modules(appModule, demoModule)
+}) {
+    AppRoot()
+}
 
 /**
  * 应用装配根：主题 → 全局 Scaffold → NavHost，从外到内只有这三层。
@@ -58,7 +72,7 @@ internal fun AppRoot() {
                 }
 
                 // 各 feature 在这挂一行。demo 模块的列表页 + 详情页由它自己注册
-                demoGraph(createViewModel = AppGraph::demoViewModel, navigator = navigator)
+                demoGraph(navigator = navigator)
             }
         }
     }

@@ -15,6 +15,7 @@ composeMultiplatform = "1.13.0"
 kotlin = "2.5.0"
 kotlin-wrappers = "2026.12.2"
 kotlinx-coroutines = "1.11.0"
+koin = "4.2.2"
 ktor = "3.6.3"
 logback = "1.6.8"
 material3 = "1.13.0"
@@ -72,6 +73,15 @@ kotlinx-browser = { module = "org.jetbrains.kotlinx:kotlinx-browser", version.re
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 
+# DI（KMP 运行时容器，android/jvm/ios/js/wasm 全端同一套 API）
+koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
+# viewModelOf {} 在这个坐标里，不在 koin-core
+koin-core-viewmodel = { module = "io.insert-koin:koin-core-viewmodel", version.ref = "koin" }
+# KoinApplication / koinInject 等 Compose 侧入口
+koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koin" }
+# koinViewModel()，对接 JetBrains 版 lifecycle
+koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel", version.ref = "koin" }
+koin-test = { module = "io.insert-koin:koin-test", version.ref = "koin" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }

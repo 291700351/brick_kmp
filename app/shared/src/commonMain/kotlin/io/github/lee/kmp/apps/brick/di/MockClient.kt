@@ -1,9 +1,6 @@
-package io.github.lee.kmp.apps.brick
+package io.github.lee.kmp.apps.brick.di
 
 import io.github.lee.brick.kmp.network.brickDefaults
-import io.github.lee.kmp.apps.brick.demo.DemoApi
-import io.github.lee.kmp.apps.brick.demo.DemoRepository
-import io.github.lee.kmp.apps.brick.demo.DemoViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -14,32 +11,17 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 
 /**
- * 最小的依赖装配点：一个 `HttpClient`、一个 Repo 工厂。
+ * 演示用的 HttpClient：MockEngine + 两页游标数据。
  *
- * 现在用 **MockEngine** 灌两页假数据，所以 `features/demo` 在五个平台上都能直接跑，
- * 不依赖 `:server` 是否起、也不依赖 Android 模拟器能不能连到宿主机。
- *
- * 换成真网络只改两处：
- * 1. 把 `HttpClient(MockEngine) { ... }` 换成平台引擎，例如
- *    `HttpClient(OkHttp) { brickDefaults() }`（引擎依赖在 androidMain / jvmMain 已就位）；
- * 2. `DemoApi(client, baseUrl)` 的 baseUrl 换成真实地址（Android 模拟器访问宿主用 `10.0.2.2`）。
- *
- * 没有 DI 框架：这里只有两三个对象，手写 `lazy` 比引一个注解处理器更省；
- * 等依赖真正变多（多 feature + 作用域 + 测试替身）再换 Koin 也不迟。
+ * 放 di 包里而不是页面里，是因为它**必须**由容器提供 single 实例：
+ * `DemoApi` 只声明"我要一个 HttpClient"，谁给的、是真网还是 mock，feature 不关心。
+ * 换成真后端时这个文件整个删掉，appModule 里换成平台引擎即可，feature 一行都不用改。
  */
-object AppGraph {
-
-    private val client: HttpClient by lazy {
-        HttpClient(MockEngine) {
-            brickDefaults() // ContentNegotiation + 超时，和真网络走同一套配置
-            engine {
-                addHandler { request -> respondDemo(request) }
-            }
-        }
+internal fun createMockClient(): HttpClient = HttpClient(MockEngine) {
+    brickDefaults() // ContentNegotiation + 超时，和真网络走同一套配置
+    engine {
+        addHandler { request -> respondDemo(request) }
     }
-
-    fun demoViewModel(): DemoViewModel =
-        DemoViewModel(DemoRepository(DemoApi(client, baseUrl = "http://mock.brick.local")))
 }
 
 private const val PAGE_ONE: String = """

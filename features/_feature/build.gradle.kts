@@ -75,6 +75,8 @@ kotlin {
             api(libs.jetbrains.lifecycle.viewmodelCompose)
             // NavGraphBuilder 扩展用它声明路由
             api(libs.navigation.compose)
+            // koinViewModel()：页面默认参数的 VM 来源；module { } / viewModelOf 由 :core 带过来
+            api(libs.koin.compose.viewmodel)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

@@ -1,6 +1,5 @@
 package io.github.lee.kmp.apps.brick.demo
 
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.savedstate.read
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -12,24 +11,22 @@ import io.github.lee.kmp.apps.brick.navigation.AppRoutes
  *
  * app 那边只写一行：
  * ```
- * demoGraph(createViewModel = graph::demoViewModel, navigator = navigator)
+ * demoGraph(navigator = navigator)
  * ```
- * 列表页、详情页、路由、参数解析全在模块内部；app 不认识 `DemoRepository` / `DemoApi`。
+ * 列表页、详情页、路由、参数解析、VM 从哪来，全在模块内部；
+ * app 不认识 `DemoViewModel` / `DemoRepository` / `DemoApi`，也不需要再传工厂。
+ *
+ * VM 由容器装配：[demoModule] 里 `viewModelOf(::DemoViewModel)` 声明了它，
+ * 页面用 `koinViewModel()` 取（默认参数写在 [DemoScreen] 上，所以这里连取都不用写）。
  *
  * 跨页面跳转只在这里把 [AppNavigator] 的方法引用透给页面——
  * 页面本身只收 `() -> Unit` / `(String) -> Unit` 回调，不 import 任何导航类型。
  *
- * @param createViewModel 由 app 的 AppGraph 提供（HttpClient、baseUrl 在那边）
  * @param navigator app 层实现，见 `NavControllerNavigator`
  */
-fun NavGraphBuilder.demoGraph(
-    createViewModel: () -> DemoViewModel,
-    navigator: AppNavigator,
-) {
+fun NavGraphBuilder.demoGraph(navigator: AppNavigator) {
     composable(AppRoutes.DEMO) {
-        val vm: DemoViewModel = viewModel { createViewModel() }
         DemoScreen(
-//            vm = vm,
             onBack = navigator::back,
             onOpenDetail = navigator::openDemoDetail,
         )

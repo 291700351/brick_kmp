@@ -15,9 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.lee.brick.kmp.page.PagingPage
 import io.github.lee.brick.kmp.ui.theme.BrickTheme
+import org.koin.compose.viewmodel.koinViewModel
 
 /**
  * 演示列表页：四态 + 提示条 + 下拉刷新 + 触底加载，一行 [PagingPage] 全接好。
@@ -32,7 +32,8 @@ import io.github.lee.brick.kmp.ui.theme.BrickTheme
 @Composable
 fun DemoScreen(
     modifier: Modifier = Modifier,
-    vm: DemoViewModel = viewModel(),
+    // 默认从容器取：DemoViewModel 在 demoModule 里登记，依赖由 Koin 自动接
+    vm: DemoViewModel = koinViewModel(),
     onBack: () -> Unit,
     onOpenDetail: (String) -> Unit,
 ) {

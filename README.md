@@ -173,7 +173,8 @@ cp -r features/_feature features/order
 详情见 [features/_feature/README.md](./features/_feature/README.md)。
 
 feature 是应用层模块：只依赖 `packages/*` 和 `:core`，**彼此不互相依赖**，不发布 Maven（别加 `brick.publishing`）。
-对外只导出一个 `NavGraphBuilder` 扩展，app 那边一行 `orderScreen(...)` 接上。
+对外只导出两样东西：一个 `NavGraphBuilder` 扩展、一个 Koin `Module`（见下一节）。
+app 那边两行接上：`modules(appModule, orderModule)` + `orderScreen(navigator = navigator)`。
 
 跨 feature 跳转走「`core` 放契约，app 层实现导航」：
 
@@ -185,6 +186,69 @@ feature 是应用层模块：只依赖 `packages/*` 和 `:core`，**彼此不互
 | 装配 | `app/shared/.../navigation/AppNavHost.kt` | 唯一的 NavHost，四宿主共用 |
 
 页面只收 `() -> Unit` / `(T) -> Unit` 回调，既不 import 导航类型，也不 import 别人的 feature。
+
+### 依赖注入：Koin
+
+为什么是 Koin，而不是另外两个常见选项：
+
+| 方案 | KMP 覆盖 | 代价 |
+|---|---|---|
+| **Koin 4.2.2** | android / jvm / ios / js / wasm 全端，纯运行时容器 | 构建期不校验依赖图，缺定义要到运行时报 `NoDefinitionFoundException`（用测试兜住，见下） |
+| Hilt | ❌ Android 专属，KMP 公共代码里用不了 | — |
+| kotlin-inject | KSP 编译期 DI，理念更硬 | 要引 KSP + 每个模块配 codegen，`wasmJs` / `js` 的 KSP 支持一直不稳；找一层抽象（Anvil 那套）在 KMP 上也不成熟 |
+
+也就是说：**编译期校验很香，但它会把你锁在 JVM/Android 附近，而这个仓库的第一目标是五端一致**。
+
+**坐标只在 `:core` 声明一处**（`api(libs.koin.core)` + `api(libs.koin.core.viewmodel)`），
+所有 feature 都 `api(project(":core"))`，所以写 `module { }` / `single { }` / `get()` / `viewModelOf(::X)`
+不需要每个模块再抄一遍版本号——版本漂移（4.1 与 4.2 混用）是这种多模块 KMP 仓库最容易踩的坑。
+Compose 侧的两个坐标（`koin-compose` / `koin-compose-viewmodel`）由用到 UI 的模块自己声明。
+
+**三个位置，各管一段：**
+
+| 位置 | 内容 |
+|---|---|
+| `app/shared/.../di/AppModule.kt` | `appModule`：跨 feature、与宿主相关的东西（`HttpClient`、环境配置、平台能力） |
+| `features/<模块>/.../XxxDi.kt` | 每个 feature 自己的 `module { }`：Api / Repo / VM |
+| `app/shared/.../App.kt` | `KoinApplication { modules(appModule, demoModule) }`——唯一的容器启动点 |
+
+**三种作用域，选错会出真 bug：**
+
+- `single { }`：进程内唯一。`HttpClient` 必须 single——每次新建就是一个新的连接池 + 线程池；
+- `factory { }`：每次 `get()` 新建，无状态或需要运行时参数时用；
+- `viewModelOf(::Xxx)`：跟 `ViewModelStoreOwner` 同生命周期，页面里 `koinViewModel()` 取。
+
+**为什么容器起在 `App()` 里而不是四个宿主各写一遍 `startKoin { }`：** 容器只服务 UI 树，
+放根部最准确，也少三份重复代码。等 Android 有了真正的 `Application`、需要在 UI 起来之前就用容器
+（WorkManager、通知、ContentProvider），再改成宿主 `startKoin` + 这里 `KoinContext { }`。
+
+**新增一个 feature 的装配 = 两行：**
+
+```kotlin
+// 1. features/order/.../OrderDi.kt
+val orderModule = module {
+    single { OrderApi(get(), baseUrl = MOCK_BASE_URL) }
+    single { OrderRepository(get()) }
+    viewModelOf(::OrderViewModel)
+}
+
+// 2. app/shared/.../App.kt
+KoinApplication(application = { modules(appModule, demoModule, orderModule) }) { AppRoot() }
+```
+
+**依赖图要有测试兜住**（Koin 是运行时容器，写错了编译期不报）：
+
+```kotlin
+val koin = startKoin { modules(appModule, demoModule) }.koin
+assertNotNull(koin.get<DemoRepository>())   // 整条链 HttpClient -> Api -> Repo 都会真的被创建
+```
+
+见 `app/shared/src/jvmTest/kotlin/.../DiGraphTest.kt`。真机上还可加 `koin-test` 的 `verify()`，
+但它只支持 JVM，所以这里选了跨平台都能跑的"取一次"。
+
+**R8 / release 注意：** Koin 的 `single { Foo(get()) }` 是 lambda，没有反射，正常不会被裁掉；
+但如果用了 `koin-annotations`（KSP 注解扫描）或按名字取定义，release 必须补 keep 规则。
+本仓库目前只用 DSL，不需要额外规则。
 
 ### 设计系统：`BrickTheme` 在 `packages/brick_ui`
 
@@ -228,12 +292,15 @@ DemoDetailScreen（只证明 demoId 传过来了）
    └─ AppRoutes.DEMO_DETAIL = "feature/demo/detail/{demoId}"
 ```
 
-装配只有三处：`AppRoot` 里 `demoGraph(createViewModel = AppGraph::demoViewModel, navigator = navigator)`、
+装配只有四处：`App.kt` 里 `modules(appModule, demoModule)`、`AppRoot` 里 `demoGraph(navigator = navigator)`、
 `features/demo/build.gradle.kts`、`app/shared` 里一句 `implementation(project(":demo"))`。
+VM 不经过 app 的手：`DemoScreen` 的默认参数 `koinViewModel()` 直接从容器取，
+依赖链 `DemoViewModel <- DemoRepository <- DemoApi <- HttpClient` 全在 Koin 里接好。
 
-数据来自 `AppGraph` 的 **MockEngine**（两页假数据，`cursor` 就是页码），所以不需要先起 `:server`、
-也不受 Android 模拟器网络影响。换成真网络只改 `AppGraph` 里两行：把 `HttpClient(MockEngine)` 换成平台引擎
-（`HttpClient(OkHttp) { brickDefaults() }`，引擎依赖已在 `androidMain` / `jvmMain` 就位），把 `baseUrl` 换成真实地址。
+数据来自 `app/shared/.../di/MockClient.kt` 的 **MockEngine**（两页假数据，`cursor` 就是页码），
+所以不需要先起 `:server`、也不受 Android 模拟器网络影响。换成真网络改 `AppModule.kt` 里一行：
+`single<HttpClient> { HttpClient(OkHttp) { brickDefaults() } }`（引擎依赖已在 `androidMain` / `jvmMain` 就位），
+`MockClient.kt` 整个删掉；feature 一行都不用改——它从来只声明"我要一个 HttpClient"。
 
 * [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
   you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.

@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.lee.brick.kmp.page.PagingPage
+import org.koin.compose.viewmodel.koinViewModel
 
 /**
  * 页面：四态 + 提示条 + 下拉刷新 + 触底加载，一行 [PagingPage] 全接好。
@@ -25,7 +26,8 @@ import io.github.lee.brick.kmp.page.PagingPage
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DemoScreen(
-    vm: DemoViewModel,
+    // 默认从容器取（demoModule 里 viewModelOf(::DemoViewModel) 登记过）
+    vm: DemoViewModel = koinViewModel(),
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {

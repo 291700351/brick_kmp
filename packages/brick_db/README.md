@@ -52,11 +52,11 @@ db.transaction { tx -> tx.execute("update note set body = 'x' where id = 1;").ge
 `DatabasePassphrases.random()` 只负责生成。**存在明文 SharedPreferences / DataStore / 文件里，
 等于没加密**——攻击者拿到文件就能解密库。
 
-| 平台 | 正确位置 | 备注 |
-|---|---|---|
-| Android | Android Keystore 生成 AES key，用它加密口令后存 SharedPreferences | 或直接 `KeyGenParameterSpec` 派生 |
-| iOS | Keychain（`kSecClassGenericPassword`） | 别放 `UserDefaults` |
-| JVM | 没有 OS 级密钥库 | 只能靠文件权限 + 账户隔离；真隔离要自己接 macOS Keychain / Windows DPAPI |
+| 平台    | 正确位置                                                          | 备注                                                                     |
+|---------|-------------------------------------------------------------------|--------------------------------------------------------------------------|
+| Android | Android Keystore 生成 AES key，用它加密口令后存 SharedPreferences | 或直接 `KeyGenParameterSpec` 派生                                        |
+| iOS     | Keychain（`kSecClassGenericPassword`）                            | 别放 `UserDefaults`                                                      |
+| JVM     | 没有 OS 级密钥库                                                  | 只能靠文件权限 + 账户隔离；真隔离要自己接 macOS Keychain / Windows DPAPI |
 
 `BrickDatabaseConfig` 会在口令含 NUL（`\u0000`）时直接抛异常——SQLCipher 的 `PRAGMA key` 是字符串，
 遇到 NUL 会静默截断，表现为"口令看起来对但打不开库"。
@@ -80,11 +80,11 @@ db.transaction { tx -> tx.execute("update note set body = 'x' where id = 1;").ge
 
 6 个用例，其中三个是"加密真的生效"的硬证据：
 
-| 用例 | 断言 |
-|---|---|
-| 加密库能正常写入读取 | 建表 / 插入 / 查询结果正确 |
-| **文件确实被加密** | 文件头**不是** `SQLite format 3`，且全文搜不到插入的明文 |
-| **口令错误打不开** | 换口令后查询抛 `SQLError(26)` |
-| 不传口令就是明文库 | 文件头是 `SQLite format 3`（对照组） |
-| 迁移按版本执行且可重复调用 | 两次 `applyMigrations` 不报错，表存在 |
-| 口令不能含 NUL 字符 | 构造 `BrickDatabaseConfig` 抛 `IllegalArgumentException` |
+| 用例                       | 断言                                                     |
+|----------------------------|----------------------------------------------------------|
+| 加密库能正常写入读取       | 建表 / 插入 / 查询结果正确                               |
+| **文件确实被加密**         | 文件头**不是** `SQLite format 3`，且全文搜不到插入的明文 |
+| **口令错误打不开**         | 换口令后查询抛 `SQLError(26)`                            |
+| 不传口令就是明文库         | 文件头是 `SQLite format 3`（对照组）                     |
+| 迁移按版本执行且可重复调用 | 两次 `applyMigrations` 不报错，表存在                    |
+| 口令不能含 NUL 字符        | 构造 `BrickDatabaseConfig` 抛 `IllegalArgumentException` |

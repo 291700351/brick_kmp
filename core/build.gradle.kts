@@ -41,7 +41,12 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
-            // put your Multiplatform dependencies here
+            // DI 坐标只在 core 声明一处：feature 全部 api(project(":core"))，
+            // 于是每个 feature 都能写 module { } / single { } / get() / viewModelOf()，
+            // 但**版本只有这一个地方定**——否则 7 个 feature 各写一遍 Koin，
+            // 迟早出现一个模块写 4.1 一个写 4.2 的版本漂移。
+            api(libs.koin.core)
+            api(libs.koin.core.viewmodel)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
