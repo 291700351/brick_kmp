@@ -6,6 +6,13 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    // `DemoBackend` 里那两个 `@Serializable` 请求体需要它。
+    // **缺了它也能编译**：`@Serializable` 只是个注解，`decodeFromString<T>` 是 inline reified，
+    // 都能过编译期——但生成不出 `serializer()`，一直到运行时才炸：
+    // `Serializer for class 'MockLoginBody' is not found. ... serialization compiler plugin is applied`。
+    // 之前 demo 登录永远回"请求体不是合法 JSON"，根因就是这里少了一行（runCatching 把异常吞了）。
+    // feature 模块都装了它，app/shared 声明了 @Serializable 也必须装。
+    alias(libs.plugins.kotlinSerialization)
 }
 
 kotlin {

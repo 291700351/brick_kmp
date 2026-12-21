@@ -372,6 +372,9 @@ VM 不经过 app 的手：`DemoScreen` 的默认参数 `koinViewModel()` 直接�
    或引擎把 body 包成 `ReadChannelContent` 时都会变成 400，还只说一句"请求体不是合法 JSON"。
    现在统一走 Ktor 的 `OutgoingContent.toByteArray()`，解不出来时把**具体原因**（偏移量、哪个字段）
    回给调用方，日志里则打脱敏后的原文。
+   另一个真凶是 `app/shared` 漏装了序列化插件：`@Serializable` 能编过、`decodeFromString<T>` 能编过，
+   但生成不出 `serializer()`，只有运行时才报 `Serializer for class 'MockLoginBody' is not found`，
+   再被 `runCatching` 吞成一句"请求体不是合法 JSON"。插件已经补上。
 
 Web 端没有 `SecretStore`（`brick_secrets` 明确不提供）：用 `InMemorySecretStore` 降级，
 刷新页面登录态就没了——这是刻意的，浏览器里能持久化的地方都是明文。
