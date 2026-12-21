@@ -2,11 +2,11 @@ package io.github.lee.kmp.apps.brick.di
 
 import io.github.lee.kmp.apps.brick.demo.demoModule
 import org.koin.core.Koin
-import org.koin.core.module.Module
-import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
+import org.koin.core.module.Module
 import org.koin.dsl.KoinAppDeclaration
 import org.koin.dsl.module
+import org.koin.mp.KoinPlatformTools
 
 /**
  * 全 app 的模块清单：**接一个 feature 就在这加一项**。
@@ -25,9 +25,13 @@ val brickModules: List<Module> = listOf(appModule, demoModule)
  * - iOS：`MainViewController()` 里（Xcode canvas 会重复调入口，所以这里做幂等）。
  *
  * 幂等：已经启动过就返回已有容器，不重复 `startKoin`（重复会让 Koin 抛异常）。
+ *
+ * 为什么不用 `GlobalContext.getOrNull()`：那是平台源集里的对象（jvm/native/js 各一份），
+ * koin-core 的 **commonMain 里没有它**，common 代码引用会 "Unresolved reference"。
+ * 跨平台唯一入口是 `KoinPlatformTools.defaultContext()`，返回 commonMain 的 `KoinContext` 接口。
  */
 fun startBrickKoin(declaration: KoinAppDeclaration = {}): Koin =
-    GlobalContext.getOrNull() ?: startKoin {
+    KoinPlatformTools.defaultContext().getOrNull() ?: startKoin {
         modules(brickModules)
         declaration()
     }.koin
