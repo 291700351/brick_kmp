@@ -7,29 +7,51 @@ Ktor 封装层。只做四件事：统一客户端配置、发请求、解信封
 
 | 文件                     | 内容                                                                       |
 |--------------------------|----------------------------------------------------------------------------|
-| `HttpClients.kt`         | `HttpClientConfig.brickDefaults()`：超时 + JSON + `expectSuccess = false`  |
+| `HttpClients.kt`         | `createHttpClient()`、`HttpClientConfig.brickDefaults()`：超时 + JSON + 日志 + 重试 |
+| `PlatformHttpEngine.*.kt`| 各平台默认引擎（android/jvm = OkHttp，ios = Darwin，web = Js）              |
 | `ApiCall.kt`             | `requireHttpSuccess()`、`apiCall`、`apiOk`、`apiValue`                     |
 | `BrickJson.kt`           | 全局 `Json` 配置、`AppException.isHttpError` / `httpStatus`、HTTP 中文文案 |
 | `KtorExceptionMapper.kt` | 三种超时 → `TIMEOUT`，其余交给 `DefaultExceptionMapper`                    |
 
 ## 客户端配置
 
-引擎由各端自己选，配置共用：
+引擎由库按平台分派，业务侧只有一个入口：
 
 ```kotlin
-val client = HttpClient(Darwin) { brickDefaults() }     // iOS
-val client = HttpClient(OkHttp) { brickDefaults() }     // Android
-val client = HttpClient(Js)     { brickDefaults() }     // Web
+single<HttpClient> { createHttpClient() }                    // 生产
+createHttpClient(engine = MockEngine { respond(...) })       // 测试：只换引擎，配置不变
+createHttpClient(logLevel = LogLevel.INFO)                   // debug 才开日志
 ```
 
+| 平台                   | 引擎   | 依赖（各自 source set 的 `implementation`） |
+|------------------------|--------|--------------------------------------------|
+| Android / JVM 桌面     | OkHttp | `ktor-client-okhttp`                        |
+| iOS（arm64 + 模拟器）  | Darwin | `ktor-client-darwin`                        |
+| Web（js + wasmJs）     | Js     | `ktor-client-js`（同一个产物的两个变体）    |
+
 ```kotlin
-fun HttpClientConfig<*>.brickDefaults(
+expect val platformHttpEngine: HttpClientEngineFactory<*>
+
+fun createHttpClient(
+    engine: HttpClientEngine = platformHttpEngine.create(),
     json: Json = BrickJson,
+    logLevel: LogLevel = LogLevel.NONE,
     requestTimeoutMillis: Long = 15_000L,
     connectTimeoutMillis: Long = 10_000L,
     socketTimeoutMillis: Long = 15_000L,
-)
+    maxRetries: Int = 2,
+): HttpClient
 ```
+
+四个刻意的默认值：
+
+- `engine` 收的是**实例**不是工厂：测试直接把 `MockEngine` 塞进来，内容协商 / 超时 / 重试仍是生产那一套。
+  需要引擎私有参数（OkHttp 连接池之类）时自己 `HttpClient(OkHttp) { brickDefaults() }`；
+- `logLevel = LogLevel.NONE`：Logging 插件装上但**默认关**。日志带完整 URL / header / body，
+  里面有 token，release 忘了关就是事故；
+- 重试只对 `GET` / `HEAD`：这两个幂等。`POST` 超时重试可能把订单建两遍，
+  所以 `retryOnServerErrors` 不开，只在网络异常时重试，按方法过滤，指数退避 2 次；
+- 引擎依赖一律 `implementation`：写成 `api` 会把 Android 的 okhttp 塞进 iOS 的公共元数据。
 
 `expectSuccess = false` 是刻意的：要让 Ktor 把 4xx/5xx 正常返回给我们，
 才能读出响应体里的 `msg` 并翻译成 `-HTTP 状态码`。设成 `true` 会抛 `ClientRequestException`，
@@ -105,6 +127,13 @@ object KtorExceptionMapper : ExceptionMapper {
 这三种超时**全都继承 `IOException`**。如果先交给 `DefaultExceptionMapper`，
 会被 `is IOException` 分支吞成 `NETWORK(-3)`，重试策略的判断就错了。
 所以必须先在这里翻译成 `TIMEOUT(-4)`。
+
+## R8 / ProGuard
+
+`ContentNegotiation` 的 provider 只被 `ServiceLoader` 反射加载，release 走 R8 会被裁掉，
+表现是启动就抛 `ServiceConfigurationError: KotlinxSerializationExtensionProvider ... not found`。
+两端 app 的 `proguard-rules.pro` 已经写了 keep（`io.ktor.serialization.kotlinx.**`、
+`* implements KotlinxSerializationExtensionProvider`、`**$$serializer`、`io.ktor.client.engine.**`）。
 
 ## 错误码
 

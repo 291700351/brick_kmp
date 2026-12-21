@@ -1,5 +1,6 @@
 package io.github.lee.kmp.apps.brick.di
 
+import io.github.lee.brick.kmp.network.createHttpClient
 import io.ktor.client.HttpClient
 import org.koin.dsl.module
 
@@ -17,7 +18,16 @@ import org.koin.dsl.module
  * - `viewModelOf(::Xxx)`：跟着 ViewModelStoreOwner 走，页面里 `koinViewModel()` 取。
  */
 val appModule = module {
-    // 演示阶段用 MockEngine 灌两页假数据，五个平台都不用起 :server。
-    // 换真网络只改这一行：`single<HttpClient> { HttpClient(OkHttp) { brickDefaults() } }`
-    single<HttpClient> { createMockClient() }
+    // 真客户端（OkHttp / Darwin / Js 由 brick_network 的 platformHttpEngine 分派）和
+    // MockEngine 两条路都在这里：切换只动 DEMO_USE_MOCK 一个常量，feature 一行都不用改。
+    single<HttpClient> { if (DEMO_USE_MOCK) createMockClient() else createHttpClient() }
 }
+
+/**
+ * demo 的 baseUrl 是 `http://mock.brick.local`，仓库里没有对应的真后端，所以默认走 mock，
+ * 五个平台都不起 `:server` 也能跑通整条链路。
+ *
+ * 接真后端时：把这里改成 `false`、`features/demo/.../DemoDi.kt` 里的 `MOCK_BASE_URL` 换成真地址，
+ * `MockClient.kt` 整个删掉。注意顺序——先换 baseUrl 再关 mock，否则第一屏就是 DNS 失败。
+ */
+private const val DEMO_USE_MOCK: Boolean = true

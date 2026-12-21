@@ -76,6 +76,8 @@ kotlin {
 
             // feature 模块：目录 features/demo 被 settings 自动注册成 :demo
             implementation(project(":demo"))
+            // createHttpClient()：真客户端的入口（AppModule 里 DEMO_USE_MOCK=false 时走这条）
+            implementation(project(":brick_network"))
             // AppGraph 里的 MockEngine（换成真网络时删掉，改用平台引擎）
             implementation(libs.ktor.client.mock)
             // KoinApplication：整个 app 的容器只在这里起一次

@@ -30,7 +30,7 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 | 模块               | 职责                                                        | 文档                                            |
 |--------------------|-------------------------------------------------------------|-------------------------------------------------|
 | `brick_foundation` | 响应信封、异常、状态、错误码                                | [README](./packages/brick_foundation/README.md) |
-| `brick_network`    | Ktor 客户端配置、`apiCall` / `apiOk` / `apiValue`、超时映射 | [README](./packages/brick_network/README.md)    |
+| `brick_network`    | 平台引擎（OkHttp / Darwin / Js）、客户端配置、`apiCall` / `apiOk` / `apiValue`、超时映射 | [README](./packages/brick_network/README.md)    |
 | `brick_repo`       | Repository 基类、重试、SWR 缓存、并发合并、分页             | [README](./packages/brick_repo/README.md)       |
 | `brick_vm`         | 原生 ViewModel 薄封装、单数据源页面基类                     | [README](./packages/brick_vm/README.md)         |
 | `brick_storage`    | KV 底座、TTL JSON 缓存、LRU                                 | [README](./packages/brick_storage/README.md)    |
@@ -314,9 +314,10 @@ VM 不经过 app 的手：`DemoScreen` 的默认参数 `koinViewModel()` 直接�
 依赖链 `DemoViewModel <- DemoRepository <- DemoApi <- HttpClient` 全在 Koin 里接好。
 
 数据来自 `app/shared/.../di/MockClient.kt` 的 **MockEngine**（两页假数据，`cursor` 就是页码），
-所以不需要先起 `:server`、也不受 Android 模拟器网络影响。换成真网络改 `AppModule.kt` 里一行：
-`single<HttpClient> { HttpClient(OkHttp) { brickDefaults() } }`（引擎依赖已在 `androidMain` / `jvmMain` 就位），
-`MockClient.kt` 整个删掉；feature 一行都不用改——它从来只声明"我要一个 HttpClient"。
+所以不需要先起 `:server`、也不受 Android 模拟器网络影响。真客户端也已就绪，
+就是 `AppModule.kt` 里另一个分支：`createHttpClient()`（`brick_network` 按平台选 OkHttp / Darwin / Js）。
+切换只动 `DEMO_USE_MOCK` 这个常量，并把 `DemoDi` 里的 `MOCK_BASE_URL` 换成真地址——
+顺序别反，先换地址再关 mock，否则第一屏就是 DNS 失败。feature 一行都不用改，它从来只声明"我要一个 HttpClient"。
 
 * [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
   you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
