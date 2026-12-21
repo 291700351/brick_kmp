@@ -51,12 +51,12 @@ db.transaction { tx -> tx.execute("update note set body = 'x' where id = 1;").ge
 ## 口令放哪（决定加密是否真的成立）
 
 `DatabasePassphrases.random()` 只负责生成，存哪儿由 `brick_secrets` 负责
-（`AndroidSecretStore` / `KeychainSecretStore` / `FileSecretStore`）。**存在明文 SharedPreferences / DataStore / 文件里，
+（`AndroidSecretStore` / `KeychainSecretStore` / `FileSecretStore`）。**存在明文的 SharedPreferences / DataStore / 文件里，
 等于没加密**——攻击者拿到文件就能解密库。
 
 | 平台    | 正确位置                                                          | 备注                                                                     |
 |---------|-------------------------------------------------------------------|--------------------------------------------------------------------------|
-| Android | Android Keystore 生成 AES key，用它加密口令后存 SharedPreferences | 或直接 `KeyGenParameterSpec` 派生                                        |
+| Android | Android Keystore 生成 AES key，用它把整个 DataStore 文件加密后落盘 | 见 `brick_secrets`；别用 SharedPreferences（写入不原子，可能丢最后一次） |
 | iOS     | Keychain（`kSecClassGenericPassword`）                            | 别放 `UserDefaults`                                                      |
 | JVM     | 没有 OS 级密钥库                                                  | 只能靠文件权限 + 账户隔离；真隔离要自己接 macOS Keychain / Windows DPAPI |
 

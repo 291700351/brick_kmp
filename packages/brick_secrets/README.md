@@ -10,13 +10,27 @@
 | 文件                        | 内容                                                                    |
 |-----------------------------|-------------------------------------------------------------------------|
 | `SecretStore.kt`            | 接口：`getString` / `putString` / `remove`，全 `suspend`，**没有 `clear()`** |
-| `AndroidSecretStore.kt`     | Keystore 里 AES-256/GCM 的 key 加密，`iv:密文`（base64）存 SharedPreferences |
+| `AndroidSecretStore.kt`     | DataStore（`filesDir/secrets/<namespace>.bin`），**整个文件**用 Keystore 的 AES-256/GCM 加密：`iv(12) + 密文` |
 | `KeychainSecretStore.kt`    | iOS Keychain，`kSecClassGenericPassword` + `AfterFirstUnlock`             |
 | `FileSecretStore.kt`        | JVM：一个 namespace 一个 `0600` 的 JSON 文件，**不加密，也不假装加密**     |
 | Web                         | 没有实现，见下面"为什么 web 不做"                                         |
 
 平台实现由 App 自己构造（都要平台参数，没法在 common 里 `expect` 一个统一工厂），
 和 `brick_storage` 的 `KeyValueStore` 是一套约定。
+
+### Android 为什么是 DataStore + 整文件加密
+
+- **不用 SharedPreferences**：它的 `apply()` 是异步落盘，进程被杀可能丢掉最后一次写入；口令丢一次，
+  加密库就永久打不开。DataStore 的写入是"写临时文件 + 原子替换"，要么旧的要么新的，没有半截。
+- **整文件加密，不是逐值加密**：自定义 `Serializer<Map<String, String>>`，`readFrom` 解密、`writeTo` 加密。
+  `.bin` 里只有 `iv + 密文`，连 key 名（`db.passphrase`）都不落明文。
+  这也是**不能**直接用 `brick_datastore` 或 `datastore-preferences` 的原因：`PreferencesSerializer` 是
+  internal 的、格式钉死在 protobuf 上，替换不了落盘字节。
+- **一个 namespace 一个 `DataStore` 实例，进程内缓存**：DataStore 对同一文件只允许一个活跃实例，
+  第二次 `create` 直接抛 `IllegalStateException: There are multiple DataStores active for the same file`。
+- **解不开 ≠ 没存过**：Keystore 密钥在"清除锁屏凭证 / 换机恢复"后失效，密文永远解不开。
+  这种情况抛 `IllegalStateException`（带原因），调用方必须按"本地数据不可用"处理，
+  绝不能当成 `null` 再生成新口令覆盖——那会静默毁掉用户的库。
 
 ## 用法
 
@@ -68,3 +82,5 @@ web 端要么别存口令（本地库用明文），要么让后端下发短期 
 
 3 个用例：存/取/删（含覆盖写）、namespace 之间互不可见、写出来的文件权限是 `0600`。
 Android 与 iOS 的实现没有单测——它们依赖真实 Keystore / Keychain，只能在设备上验。
+Android 这套「自定义 `Serializer` + AES/GCM + `DataStoreFactory.create`」的形状在 JVM 上跑通过
+（`datastore-core` 的 JVM 变体可解析）：存/取/删、重开可读且磁盘无明文、换 key 解不开，3 个用例全绿。

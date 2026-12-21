@@ -50,6 +50,12 @@ kotlin {
             // 桌面的文件实现把整个 namespace 存成一个 JsonObject
             implementation(libs.kotlinx.serialization.json)
         }
+        androidMain.dependencies {
+            // 只依赖 datastore-core（自定义 Serializer），不依赖 preferences：
+            // preferences 的序列化器是 internal 的，没法把落盘字节换成密文
+            implementation(libs.androidx.datastore.core)
+            implementation(libs.kotlinx.serialization.json)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
