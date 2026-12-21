@@ -1,0 +1,120 @@
+package io.github.lee.kmp.apps.brick.auth
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import io.github.lee.brick.kmp.ui.theme.BrickTheme
+import org.koin.compose.viewmodel.koinViewModel
+
+/**
+ * 登录页：**根级页面**，不在 NavHost 里。
+ *
+ * 为什么不做成一条路由：登录态是"整棵树要不要存在"的开关，不是栈里的一层。
+ * 放进 NavHost 就得在退出登录时 `popUpTo(0)` 清栈、登录成功时再清一次，
+ * 每加一个入口都要记得清；改成按 `SessionState` 分支渲染后，栈天然是空的。
+ *
+ * 页面只收回调、只读 VM 状态：`@Preview` 里套一个假 VM 就能单独预览。
+ */
+@Composable
+fun LoginScreen(
+    modifier: Modifier = Modifier,
+    vm: LoginViewModel = koinViewModel(),
+) {
+    val state by vm.state.collectAsState()
+    val spacing = BrickTheme.spacing
+
+    Scaffold(modifier = modifier) { inner ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(inner)
+                .padding(horizontal = spacing.screenEdge, vertical = spacing.xl),
+            verticalArrangement = Arrangement.spacedBy(spacing.lg),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                Text("登录", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    text = "演示账号 demo / 123456，密码错一次能看到业务码 1001 的处理",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            OutlinedTextField(
+                value = state.username,
+                onValueChange = vm::onUsernameChange,
+                label = { Text("账号") },
+                singleLine = true,
+                enabled = !state.submitting,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = state.password,
+                onValueChange = vm::onPasswordChange,
+                label = { Text("密码") },
+                singleLine = true,
+                enabled = !state.submitting,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            val error = state.error
+            if (error != null) {
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            Button(
+                onClick = vm::submit,
+                enabled = !state.submitting,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (state.submitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text("登录")
+                }
+            }
+
+            Text(
+                text = "token 存在各平台的 SecretStore 里（Android Keystore / iOS Keychain / 桌面 0600 文件），" +
+                    "杀掉进程重开仍然是登录态",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.Start),
+            )
+        }
+    }
+}

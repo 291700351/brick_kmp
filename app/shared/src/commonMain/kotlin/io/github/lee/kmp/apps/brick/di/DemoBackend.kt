@@ -1,0 +1,198 @@
+package io.github.lee.kmp.apps.brick.di
+
+import io.github.lee.brick.kmp.network.BrickJson
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import kotlinx.serialization.Serializable
+import kotlin.random.Random
+
+/**
+ * 假后端：一个对象持有"服务端"的状态（当前 access / refresh token、每个 token 还能用几次）。
+ *
+ * 为什么要有状态，而不是每个接口各返回一段固定 JSON：
+ * 登录 → 带 token 请求 → token 过期 401 → 刷新 → 重放，这条链路的每一步都取决于
+ * **上一步服务端到底发了什么**。固定 JSON 只能验证"能解出来"，验不了刷新有没有生效。
+ *
+ * 两个 HttpClient（裸客户端 / 带 `BrickAuth` 的客户端）共用一个 [DemoBackend] 实例，
+ * 所以刷新请求换掉的 token 对业务客户端立刻生效——这正是真实后端的行为。
+ *
+ * 换真后端时整个文件删掉，`appModule` 改成 `createHttpClient(...)` 即可，feature 一行不用改。
+ */
+class DemoBackend {
+
+    /** 服务端当前认的 access token；null = 谁都没登录。 */
+    private var accessToken: String? = null
+
+    /** 服务端当前认的 refresh token；用它换新凭证，换过即失效。 */
+    private var refreshToken: String? = null
+
+    /** 当前 access token 还能被用几次。用完就 401，逼客户端走刷新。 */
+    private var accessUsesLeft: Int = 0
+
+    private var sequence: Int = 0
+
+    /** `/auth/me` 被成功调用的次数，只用于页面上显示"第几次"。 */
+    private var meCalls: Int = 0
+
+    fun handle(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData =
+        when (val path = request.url.encodedPath) {
+            LOGIN_PATH -> login(scope, request)
+            REFRESH_PATH -> refresh(scope, request)
+            ME_PATH -> me(scope, request)
+            ITEMS_PATH -> items(scope, request)
+            else -> scope.respondJson(jsonError(404, "mock 后端没有这个路由：$path"), HttpStatusCode.NotFound)
+        }
+
+    //== 三个认证接口 =========================================================
+
+    private fun login(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData {
+        val body = request.decodeBody<MockLoginBody>()
+            ?: return scope.respondJson(jsonError(400, "请求体不是合法 JSON"))
+
+        if (body.username != DEMO_USERNAME || body.password != DEMO_PASSWORD) {
+            // 业务失败用 HTTP 200 + 非 0 code：这才是后端最常见的样子，
+            // 用 401 的话 BrickAuth 会以为"该刷新了"，把密码错误当成 token 过期
+            return scope.respondJson(jsonError(CODE_BAD_CREDENTIALS, "账号或密码不对（demo / 123456）"))
+        }
+
+        val issued = issue()
+        return scope.respondJson(
+            """{"code":0,"msg":"ok","data":{"accessToken":"${issued.access}",""" +
+                """"refreshToken":"${issued.refresh}","userTag":"$DEMO_USERNAME"}}""",
+        )
+    }
+
+    private fun refresh(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData {
+        val body = request.decodeBody<MockRefreshBody>()
+            ?: return scope.respondJson(jsonError(400, "请求体不是合法 JSON"))
+
+        // refresh token 是一次性的：换过之后再拿旧的来，直接 401（真实后端会把整个会话踢掉）
+        if (body.refreshToken.isBlank() || body.refreshToken != refreshToken) {
+            return scope.respondJson(jsonError(401, "refresh token 无效或已被使用"), HttpStatusCode.Unauthorized)
+        }
+
+        val issued = issue()
+        return scope.respondJson(
+            """{"code":0,"msg":"ok","data":{"accessToken":"${issued.access}",""" +
+                """"refreshToken":"${issued.refresh}","userTag":"$DEMO_USERNAME"}}""",
+        )
+    }
+
+    private fun me(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData {
+        val token = request.headers[HttpHeaders.Authorization]
+            ?.removePrefix(BEARER_PREFIX)
+            ?.trim()
+            .orEmpty()
+
+        if (token.isEmpty() || token != accessToken || accessUsesLeft <= 0) {
+            // 401 是"刷新"的触发条件，所以过期必须真的是 HTTP 401，不能是 200 + 业务码
+            return scope.respondJson(jsonError(401, "access token 已过期"), HttpStatusCode.Unauthorized)
+        }
+
+        accessUsesLeft--
+        meCalls++
+        return scope.respondJson(
+            """{"code":0,"msg":"ok","data":{"userTag":"$DEMO_USERNAME",""" +
+                """"displayName":"演示账号","note":"第 $meCalls 次带 token 调用，这个 token 还能用 $accessUsesLeft 次"}}""",
+        )
+    }
+
+    //== 演示列表（原 mock 逻辑保持不变）======================================
+
+    private fun items(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData =
+        scope.respondJson(if (request.url.parameters["cursor"] == null) PAGE_ONE else PAGE_TWO)
+
+    /** 发一对新 token，并把旧的作废。 */
+    private fun issue(): Issued {
+        sequence++
+        val issued = Issued(
+            access = "access-$sequence-${Random.nextInt(1000, 9999)}",
+            refresh = "refresh-$sequence-${Random.nextInt(1000, 9999)}",
+        )
+        accessToken = issued.access
+        refreshToken = issued.refresh
+        // 每个 access token 只用 2 次：点第三次「调用 /auth/me」就会撞上 401，
+        // 页面上看不出差别，但日志里会出现 `401 后已刷新并重放`
+        accessUsesLeft = ACCESS_MAX_USES
+        return issued
+    }
+
+    private class Issued(val access: String, val refresh: String)
+
+    @Serializable
+    private data class MockLoginBody(
+        val username: String = "",
+        val password: String = "",
+    )
+
+    @Serializable
+    private data class MockRefreshBody(
+        val refreshToken: String = "",
+    )
+
+    companion object {
+        const val DEMO_USERNAME: String = "demo"
+        const val DEMO_PASSWORD: String = "123456"
+
+        /** 业务码：账号或密码错误。正数归后端，与 `AppException.code` 的约定一致。 */
+        const val CODE_BAD_CREDENTIALS: Int = 1001
+
+        private const val ACCESS_MAX_USES: Int = 2
+        private const val BEARER_PREFIX: String = "Bearer "
+
+        private const val LOGIN_PATH: String = "/auth/login"
+        private const val REFRESH_PATH: String = "/auth/refresh"
+        private const val ME_PATH: String = "/auth/me"
+        private const val ITEMS_PATH: String = "/demo/items"
+    }
+}
+
+/** 请求体是 `ContentNegotiation` 序列化出来的文本；解不出来返回 null，让调用方按 400 处理。 */
+private inline fun <reified T> HttpRequestData.decodeBody(): T? {
+    val text = (body as? TextContent)?.text ?: return null
+    return runCatching { BrickJson.decodeFromString<T>(text) }.getOrNull()
+}
+
+/** mock 的响应一律是 JSON：`apiCall` 靠这个头决定用哪个反序列化器。 */
+private fun MockRequestHandleScope.respondJson(
+    json: String,
+    status: HttpStatusCode = HttpStatusCode.OK,
+): HttpResponseData = respond(
+    content = json,
+    status = status,
+    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+)
+
+/** 统一信封：`{"code":n,"msg":"...","data":null}`。 */
+private fun jsonError(code: Int, msg: String): String =
+    """{"code":$code,"msg":"$msg","data":null}"""
+
+private const val PAGE_ONE: String = """
+{"code":0,"msg":"ok","data":{"items":[
+  {"id":"1","title":"第一条 · 点我进详情"},
+  {"id":"2","title":"第二条 · 再往下拉会加载更多"},
+  {"id":"3","title":"第三条"},
+  {"id":"4","title":"第三条"},
+  {"id":"5","title":"第三条"},
+  {"id":"6","title":"第三条"},
+  {"id":"7","title":"第三条"},
+  {"id":"8","title":"第三条"},
+  {"id":"9","title":"第三条"},
+  {"id":"10","title":"第三条"},
+  {"id":"11","title":"第三条"},
+  {"id":"12","title":"第三条"}
+],"nextCursor":"2"}}
+"""
+
+private const val PAGE_TWO: String = """
+{"code":0,"msg":"ok","data":{"items":[
+  {"id":"104","title":"第四条 · 第二页"},
+  {"id":"105","title":"第五条 · 到底了"}
+]}}
+"""

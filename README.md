@@ -224,9 +224,10 @@ Compose 侧的两个坐标（`koin-compose` / `koin-compose-viewmodel`）由用�
 
 | 位置 | 内容 |
 |---|---|
-| `app/shared/.../di/AppModule.kt` | `appModule`：跨 feature、与宿主相关的东西（`HttpClient`、环境配置、平台能力） |
+| `app/shared/.../di/AppModule.kt` | `appModule`：跨 feature、与宿主相关的东西（`AppConfig`、两个 `HttpClient`、`SecretStore`、`SecretSession`） |
 | `features/<模块>/.../XxxDi.kt` | 每个 feature 自己的 `module { }`：Api / Repo / VM |
-| `app/shared/.../App.kt` | `KoinApplication { modules(appModule, demoModule) }`——唯一的容器启动点 |
+| `app/shared/.../di/KoinInit.kt` | `brickModules`：全 app 的模块清单，四个宿主 + `@Preview` 都只认这一处 |
+| `app/shared/.../App.kt` | `KoinContext(getKoin()) { AppRoot() }`——只借容器，不负责 start / close |
 
 **三种作用域，选错会出真 bug：**
 
@@ -265,13 +266,13 @@ val orderModule = module {
 }
 
 // 2. app/shared/.../di/KoinInit.kt 的 brickModules
-val brickModules: List<Module> = listOf(appModule, demoModule, orderModule)
+val brickModules: List<Module> = listOf(appModule, authModule, demoModule, orderModule)
 ```
 
 **依赖图要有测试兜住**（Koin 是运行时容器，写错了编译期不报）：
 
 ```kotlin
-val koin = startKoin { modules(appModule, demoModule) }.koin
+val koin = startKoin { modules(appModule, authModule, demoModule) }.koin
 assertNotNull(koin.get<DemoRepository>())   // 整条链 HttpClient -> Api -> Repo 都会真的被创建
 ```
 
@@ -314,7 +315,7 @@ Cannot inline bytecode built with JVM target 17 into bytecode that is being buil
 `features/demo` 是一个完整的参考实现，把整条链路串起来，五个平台都能直接跑：
 
 ```
-HomeScreen（设计系统自检 + 一个按钮）
+HomeScreen（设计系统自检 + 会话面板 + 一个按钮）
    └─ AppRoutes.HOME
         ↓ nav.navigate(AppRoutes.DEMO)
 DemoScreen（PagingViewModel + PagingPage 列表，点条目）
@@ -329,11 +330,40 @@ DemoDetailScreen（只证明 demoId 传过来了）
 VM 不经过 app 的手：`DemoScreen` 的默认参数 `koinViewModel()` 直接从容器取，
 依赖链 `DemoViewModel <- DemoRepository <- DemoApi <- HttpClient` 全在 Koin 里接好。
 
-数据来自 `app/shared/.../di/MockClient.kt` 的 **MockEngine**（两页假数据，`cursor` 就是页码），
+数据来自 `app/shared/.../di/DemoBackend.kt` + `MockClient.kt` 的 **MockEngine**（两页假数据，`cursor` 就是页码），
 所以不需要先起 `:server`、也不受 Android 模拟器网络影响。真客户端也已就绪，
-就是 `AppModule.kt` 里另一个分支：`createHttpClient()`（`brick_network` 按平台选 OkHttp / Darwin / Js）。
-切换只动 `DEMO_USE_MOCK` 这个常量，并把 `DemoDi` 里的 `MOCK_BASE_URL` 换成真地址——
-顺序别反，先换地址再关 mock，否则第一屏就是 DNS 失败。feature 一行都不用改，它从来只声明"我要一个 HttpClient"。
+就是 `AppModule.kt` 里把 `createMockClient(...)` 换成 `createHttpClient(...)` 那一行。
+
+### 登录流程：`features/auth` + `brick_session`
+
+`features/demo` 只证明"能取数"，登录这条链路是另外五个模块拼起来的：
+
+```
+启动 → SecretSession.restore()          读各平台 SecretStore（Keystore / Keychain / 0600 文件）
+     → SessionState.Unknown             首帧转圈，不闪登录页
+     → LoggedOut  → LoginScreen         登录页（不在 NavHost 里）
+     → LoggedIn   → MainScaffold        主界面 + NavHost
+
+登录 → AuthApi.login（**裸**客户端）→ AuthRepository 转 TokenPair → SecretSession.login() 落盘
+请求 → BrickAuth 自动加 Authorization → 401 → SecretSession.refresh()（裸客户端）→ 重放一次
+登出 → SessionState=LoggedOut → 删 secrets → onCleared() → 根页面换回登录页
+```
+
+四个刻意的决定：
+
+1. **登录页不是一条路由**。登录态是"整棵树要不要存在"的开关：按 `SessionState` 分支渲染后，
+   未登录时主界面没有任何实例，退出登录也不用 `popUpTo(0)` 清栈（清栈这活每加一个入口就得记一次）。
+2. **两个 `HttpClient`**。登录 / 刷新必须走**不带** `BrickAuth` 的客户端（刷新请求自己 401 会再触发刷新，
+   绕成死循环）；业务请求必须走**带** `BrickAuth` 的。合成一个必然牺牲其中一条，所以按 qualifier 分开：
+   `AUTH_RAW_CLIENT` 那条是裸的。
+3. **`Session` 和 `TokenProvider` 是同一个 `SecretSession` 实例**（`appModule` 里三条 `single` 指向它）。
+   两条各自 `new` 一个，就会出现"UI 认为已登录、请求却没带 token"这种最难查的 bug。
+4. **假后端有状态**（`DemoBackend`）。每个 access token 只给 2 次寿命，点第三次「调用 /auth/me」会 401 →
+   刷新 → 重放；首页那一行结果和 Logcat 里的 `401 后已刷新并重放` 就是验收证据。
+   固定 JSON 只能验证"能解出来"，验不了刷新有没有生效。
+
+Web 端没有 `SecretStore`（`brick_secrets` 明确不提供）：用 `InMemorySecretStore` 降级，
+刷新页面登录态就没了——这是刻意的，浏览器里能持久化的地方都是明文。
 
 * [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
   you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.

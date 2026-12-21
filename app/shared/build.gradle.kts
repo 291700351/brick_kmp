@@ -76,9 +76,19 @@ kotlin {
 
             // feature 模块：目录 features/demo 被 settings 自动注册成 :demo
             implementation(project(":demo"))
-            // createHttpClient()：真客户端的入口（AppModule 里 DEMO_USE_MOCK=false 时走这条）
+            // 登录 feature：LoginScreen + AuthRepository（目录 features/auth → :auth）
+            implementation(project(":auth"))
+            // 配置：baseUrl 归一化 + 环境 → 日志阈值
+            implementation(project(":brick_config"))
+            // 日志：BrickLog.install 在 startBrickKoin 里装一次
+            implementation(project(":brick_log"))
+            // 登录态：SecretSession 同时喂 UI（Session）和网络层（TokenProvider）
+            implementation(project(":brick_session"))
+            // SecretStore：token 落各平台安全存储（Android Keystore / iOS Keychain / 桌面 0600 文件）
+            implementation(project(":brick_secrets"))
+            // createHttpClient()：真客户端的入口（换真后端时 appModule 改用这个）
             implementation(project(":brick_network"))
-            // AppGraph 里的 MockEngine（换成真网络时删掉，改用平台引擎）
+            // MockEngine + DemoBackend：换成真网络时这两个一起删
             implementation(libs.ktor.client.mock)
             // KoinApplication：整个 app 的容器只在这里起一次
             implementation(libs.koin.compose)
@@ -87,6 +97,10 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        jvmMain.dependencies {
+            // 桌面版 secrets 目录：~/.brick-demo（AppDirs 只有 jvmMain 的工厂）
+            implementation(project(":brick_file"))
         }
         jsMain.dependencies {
             implementation(libs.wrappers.browser)

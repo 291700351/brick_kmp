@@ -16,6 +16,7 @@ Ktor 封装层。只做五件事：统一客户端配置、发请求、解信封
 | `auth/TokenProvider.kt`  | 谁提供 / 谁刷新 token 的接口（业务侧实现，建议落 `brick_secrets`）          |
 | `auth/BrickAuth.kt`      | 插件：自动带 token、401 刷新一次并重放、并发 401 只刷一次                   |
 | `transfer/Transfer.kt`   | `uploadMultipart`（multipart + 进度）、`download`（流式 + 进度）            |
+| `LogLevels.kt`          | `brick_log.LogLevel.toKtor()`：两套日志档位之间的唯一映射                   |
 
 ## 客户端配置
 
@@ -56,6 +57,15 @@ fun createHttpClient(
 - 重试只对 `GET` / `HEAD`：这两个幂等。`POST` 超时重试可能把订单建两遍，
   所以 `retryOnServerErrors` 不开，只在网络异常时重试，按方法过滤，指数退避 2 次；
 - 引擎依赖一律 `implementation`：写成 `api` 会把 Android 的 okhttp 塞进 iOS 的公共元数据。
+
+**日志阈值要转换一次。** `AppConfig.logLevel` 给的是 `brick_log.LogLevel`（VERBOSE…NONE），
+而 `createHttpClient(logLevel = ...)` 收的是 Ktor 的 `LogLevel`（ALL / HEADERS / INFO / BODY / NONE）。
+两套档位不是一一对应，直译会把 `WARN` 映射成 `INFO`、线上把请求日志留着。用库里的桥：
+
+```kotlin
+createHttpClient(logLevel = config.logLevel.toKtor())   // brick_log.LogLevel -> Ktor LogLevel
+BrickLog.install(platformLogger(), config.logLevel)     // 输出端和阈值各用各的类型
+```
 
 `expectSuccess = false` 是刻意的：要让 Ktor 把 4xx/5xx 正常返回给我们，
 才能读出响应体里的 `msg` 并翻译成 `-HTTP 状态码`。设成 `true` 会抛 `ClientRequestException`，

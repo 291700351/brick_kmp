@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.lee.brick.kmp.ui.theme.BrickTheme
+import io.github.lee.kmp.apps.brick.auth.SessionCard
 
 /**
  * 占位首页：一屏看完 [BrickTheme] 给出的设计系统——色板、字阶、圆角、间距，
@@ -55,6 +56,11 @@ internal fun HomeScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        // 会话面板：当前登录态 + 调一次受保护接口 + 退出登录。
+        // 放在首页是刻意的——这条链路（token → 401 → 刷新 → 重放）平时藏在网络层里，
+        // 只有摆到界面上才验收得了
+        SessionCard()
 
         Button(onClick = onOpenDemo, modifier = Modifier.fillMaxWidth()) {
             Text("打开演示页（features/demo）")
