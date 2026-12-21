@@ -10,13 +10,13 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.lee.kmp.apps.brick.demo.demoGraph
-import io.github.lee.kmp.apps.brick.demo.demoModule
-import io.github.lee.kmp.apps.brick.di.appModule
+
 import io.github.lee.kmp.apps.brick.navigation.AppNavHost
 import io.github.lee.kmp.apps.brick.navigation.AppRoutes
 import io.github.lee.kmp.apps.brick.navigation.NavControllerNavigator
 import io.github.lee.brick.kmp.ui.theme.BrickTheme
-import org.koin.compose.KoinApplication
+import org.koin.compose.KoinContext
+import org.koin.compose.getKoin
 import io.github.lee.kmp.apps.brick.ui.HomeScreen
 
 /**
@@ -25,18 +25,20 @@ import io.github.lee.kmp.apps.brick.ui.HomeScreen
  * 宿主只管"容器"：Android `setContent { App() }`、桌面 `Window { App() }`、
  * Web `ComposeViewport { App() }`、iOS `ComposeUIViewController { App() }`。
  *
- * 依赖容器在这里起一次（[KoinApplication] 只在首次组合时 startKoin，dispose 时 close）。
- * 为什么不在四个宿主里各写一遍 `startKoin { }`：那样是四份重复代码 + 四个可能写漏的入口，
- * 而容器本来就只服务 UI 树，放在 UI 树根部最准确。等 Android 有真正的 `Application` 类、
- * 需要在 UI 起来之前用容器（比如 WorkManager / 通知）时，再改成宿主 `startKoin` + 这里 `KoinContext`。
+ * **容器不在这里启动**：各宿主入口调 `startBrickKoin()`（Android 在 `Application.onCreate`），
+ * 这里只把已有的容器接进组合树（[KoinContext]），不负责 start / close。
  *
- * 接一个 feature = 在 `modules(...)` 里加一个模块。
+ * 为什么不让 `App()` 自己 start：
+ * 1. Android 上 `Application.onCreate` 才是进程级时机，放 `setContent` 会被 Activity 重建反复 close/open，
+ *    单例（HttpClient 的连接池）跟着一起重开；
+ * 2. 非 UI 的入口（WorkManager、通知、ContentProvider）拿不到组合树，容器必须比 UI 活得更久；
+ * 3. 预览/测试可以直接套一个自己的容器，不必改 `App()`。
  */
 @Composable
-fun App() = KoinApplication(application = {
-    modules(appModule, demoModule)
-}) {
-    AppRoot()
+fun App() {
+    // getKoin() 取组合树里最近的容器：宿主 startKoin 的那个，或 @Preview 里临时套的那个
+    val koin = getKoin()
+    KoinContext(koin) { AppRoot() }
 }
 
 /**

@@ -135,7 +135,7 @@ val demoModule = module {
 复制模板后：
 
 1. 文件改名 `OrderDi.kt`，`val orderModule = module { ... }`，类名同步换；
-2. `app/shared/App.kt` 里加一项：`modules(appModule, demoModule, orderModule)`；
+2. `app/shared/.../di/KoinInit.kt` 的 `brickModules` 里加一项：`listOf(appModule, demoModule, orderModule)`；
 3. `app/shared/build.gradle.kts` 加 `implementation(project(":order"))`。
 
 作用域约定：`HttpClient` 这类重对象一定 `single`（重复创建 = 多套连接池）；无状态工具用 `factory`；

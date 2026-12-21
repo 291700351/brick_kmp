@@ -218,9 +218,25 @@ Compose 侧的两个坐标（`koin-compose` / `koin-compose-viewmodel`）由用�
 - `factory { }`：每次 `get()` 新建，无状态或需要运行时参数时用；
 - `viewModelOf(::Xxx)`：跟 `ViewModelStoreOwner` 同生命周期，页面里 `koinViewModel()` 取。
 
-**为什么容器起在 `App()` 里而不是四个宿主各写一遍 `startKoin { }`：** 容器只服务 UI 树，
-放根部最准确，也少三份重复代码。等 Android 有了真正的 `Application`、需要在 UI 起来之前就用容器
-（WorkManager、通知、ContentProvider），再改成宿主 `startKoin` + 这里 `KoinContext { }`。
+**容器在宿主入口启动，`App()` 只借容器：**
+
+| 宿主 | 启动点 | 代码 |
+|---|---|---|
+| Android | `BrickApplication.onCreate()` | `startBrickKoin { androidContext(this@BrickApplication) }` |
+| 桌面 | `main()`，第一次组合之前 | `startBrickKoin()` |
+| Web（js / wasm） | `main()` | `startBrickKoin()` |
+| iOS | `MainViewController()` | `startBrickKoin()`（幂等，Xcode 预览重复调用不炸） |
+
+`App()` 里只有 `KoinContext(getKoin()) { AppRoot() }`，**不负责 start / close**。三个理由：
+
+1. Android 的进程级时机是 `Application.onCreate`，放 `setContent` 里会随 Activity 重建反复 close/open，
+   `single` 的 HttpClient（连接池 + 线程池）跟着一起废掉；
+2. WorkManager / 推送 / ContentProvider 拿不到组合树，容器必须比 UI 活得久；
+3. 预览和测试可以自己套一个容器，不用改 `App()`。
+
+Android 侧的清单要登记：`<application android:name=".BrickApplication" ...>`。
+`androidContext()` 把 `Context` 注册进容器，`brick_datastore` / `brick_db` 的
+`createAndroidDataStore(context, ...)`、`androidDatabaseDirectory(context)` 以后直接 `get()`，不用一路传参。
 
 **新增一个 feature 的装配 = 两行：**
 
@@ -232,8 +248,8 @@ val orderModule = module {
     viewModelOf(::OrderViewModel)
 }
 
-// 2. app/shared/.../App.kt
-KoinApplication(application = { modules(appModule, demoModule, orderModule) }) { AppRoot() }
+// 2. app/shared/.../di/KoinInit.kt 的 brickModules
+val brickModules: List<Module> = listOf(appModule, demoModule, orderModule)
 ```
 
 **依赖图要有测试兜住**（Koin 是运行时容器，写错了编译期不报）：
@@ -292,7 +308,7 @@ DemoDetailScreen（只证明 demoId 传过来了）
    └─ AppRoutes.DEMO_DETAIL = "feature/demo/detail/{demoId}"
 ```
 
-装配只有四处：`App.kt` 里 `modules(appModule, demoModule)`、`AppRoot` 里 `demoGraph(navigator = navigator)`、
+装配只有四处：`di/KoinInit.kt` 的 `brickModules`、`AppRoot` 里 `demoGraph(navigator = navigator)`、
 `features/demo/build.gradle.kts`、`app/shared` 里一句 `implementation(project(":demo"))`。
 VM 不经过 app 的手：`DemoScreen` 的默认参数 `koinViewModel()` 直接从容器取，
 依赖链 `DemoViewModel <- DemoRepository <- DemoApi <- HttpClient` 全在 Koin 里接好。

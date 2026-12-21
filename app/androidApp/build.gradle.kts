@@ -15,6 +15,11 @@ dependencies {
 
     implementation(libs.androidx.activity.compose)
 
+    // androidContext() / androidApplication()：把 Context 注册进容器（只有 Android 宿主需要）
+    implementation(libs.koin.android)
+    // @Preview 里临时套一个 KoinApplication 用；正式运行走 BrickApplication，不需要这行也能跑
+    implementation(libs.koin.compose)
+
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
 }
