@@ -1,5 +1,10 @@
 package io.github.lee.brick.kmp.network
 
+import io.github.lee.brick.kmp.log.BrickLog
+import io.github.lee.brick.kmp.log.Logger
+import io.github.lee.brick.kmp.log.d
+import io.github.lee.brick.kmp.network.auth.BrickAuth
+import io.github.lee.brick.kmp.network.auth.TokenProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
@@ -28,6 +33,7 @@ expect val platformHttpEngine: HttpClientEngineFactory<*>
  * single<HttpClient> { createHttpClient() }                       // 生产
  * createHttpClient(engine = MockEngine { respond(...) })          // 测试：换引擎不换配置
  * createHttpClient(logLevel = LogLevel.INFO)                      // debug 才开日志
+ * createHttpClient(tokenProvider = session)                       // 装 BrickAuth：带 token + 401 刷新重放
  * ```
  *
  * `engine` 是**实例**而不是工厂，是为了测试能直接把 `MockEngine` 塞进来；
@@ -41,6 +47,8 @@ fun createHttpClient(
     connectTimeoutMillis: Long = 10_000L,
     socketTimeoutMillis: Long = 15_000L,
     maxRetries: Int = 2,
+    tokenProvider: TokenProvider? = null,
+    logger: Logger = BrickLog,
 ): HttpClient = HttpClient(engine) {
     brickDefaults(
         json = json,
@@ -49,6 +57,8 @@ fun createHttpClient(
         socketTimeoutMillis = socketTimeoutMillis,
         logLevel = logLevel,
         maxRetries = maxRetries,
+        tokenProvider = tokenProvider,
+        logger = logger,
     )
 }
 
@@ -64,6 +74,9 @@ fun createHttpClient(
  *   里面可能有 token；release 忘了关就是事故，所以默认关、debug 显式传 `LogLevel.INFO`；
  * - 只对 `GET` / `HEAD` 重试：这两个是幂等的。`POST` 超时重试可能把订单创建两遍，
  *   所以 `retryOnServerErrors` 不开，只在网络异常时重试，且由方法决定要不要重试。
+ *
+ * 另外两件容易忘的事在这里一次性做掉：Ktor 自己的日志（URL / header / body）转给 [logger]，
+ * 而不是直接打到 stdout——这样它也会走脱敏；`tokenProvider` 不为空时装 [BrickAuth]。
  */
 fun HttpClientConfig<*>.brickDefaults(
     json: Json = BrickJson,
@@ -72,6 +85,8 @@ fun HttpClientConfig<*>.brickDefaults(
     socketTimeoutMillis: Long = 15_000L,
     logLevel: LogLevel = LogLevel.NONE,
     maxRetries: Int = 2,
+    tokenProvider: TokenProvider? = null,
+    logger: Logger = BrickLog,
 ) {
     expectSuccess = false
     install(ContentNegotiation) {
@@ -84,6 +99,13 @@ fun HttpClientConfig<*>.brickDefaults(
     }
     install(Logging) {
         level = logLevel
+        // 不接管的话 Ktor 自己 println：token、body 明文进 stdout，脱敏全白做
+        this.logger = KtorLogAdapter(logger)
+    }
+    if (tokenProvider != null) {
+        install(BrickAuth) {
+            this.tokenProvider = tokenProvider
+        }
     }
     install(HttpRequestRetry) {
         retryOnExceptionIf(maxRetries) { request, _ ->
@@ -91,5 +113,20 @@ fun HttpClientConfig<*>.brickDefaults(
         }
         // 指数退避：第 1 次 ~1s、第 2 次 ~2s，抖动由库内部加，避免一群客户端同时重试打崩后端
         exponentialDelay(base = 2.0, maxDelayMs = 4_000)
+    }
+}
+
+/**
+ * Ktor Logging 的输出适配到本项目的 [Logger]。
+ *
+ * 依赖注入的是"输出端"，不是 level：level 仍然由 [brickDefaults] 的 `logLevel` 控制，
+ * 默认 `NONE`——日志会把完整 URL、header、body 打出来，里面可能有 token，release 忘了关就是事故。
+ */
+private class KtorLogAdapter(
+    private val logger: Logger,
+) : io.ktor.client.plugins.logging.Logger {
+
+    override fun log(message: String) {
+        logger.d("Ktor", message)
     }
 }

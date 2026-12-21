@@ -19,6 +19,7 @@ brick_storage    存储层：KV 底座 + TTL JSON 缓存 + 内存 LRU（独立�
 brick_datastore  DataStore 封装：KeyValueStore 适配 + 类型化偏好 + Flow 监听（依赖 storage）
 
 brick_secrets    密钥托管：Keystore / Keychain / 0600 文件，给 brick_db 的口令找地方放（独立）
+brick_log        日志出口 + 脱敏：token / 口令进不了日志（零依赖）
 
 brick_db         加密 SQLite（SQLCipher）：迁移 + 口令生成，android / jvm / ios（独立）
 
@@ -40,6 +41,7 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 | `brick_page`       | 一次性事件、触底分页、一屏拼装                              | [README](./packages/brick_page/README.md)       |
 | `brick_datastore`  | DataStore 适配、类型化偏好、Flow 监听                       | [README](./packages/brick_datastore/README.md)  |
 | `brick_secrets`    | 口令托管：Keystore / Keychain / 0600 文件                   | [README](./packages/brick_secrets/README.md)    |
+| `brick_log`        | 日志出口 + 脱敏（token / 口令不进日志）                      | [README](./packages/brick_log/README.md)        |
 | `brick_db`         | 加密 SQLite（SQLCipher）、版本化迁移、口令生成              | [README](./packages/brick_db/README.md)         |
 
 错误码三段式（详见 foundation README）：
@@ -50,11 +52,12 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 | `-599..-100` | 传输层，值 = `-HTTP 状态码`（401 → `-401`）                          |
 | `-1..-5`     | SDK 内部码：UNKNOWN / SERIALIZATION / NETWORK / TIMEOUT / EMPTY_BODY |
 
-基础库测试（135 个用例）：
+基础库测试（165 个用例）：
 
 ```bash
 ./gradlew :brick_foundation:jvmTest
 ./gradlew :brick_network:jvmTest
+./gradlew :brick_log:jvmTest
 ./gradlew :brick_repo:jvmTest
 ./gradlew :brick_vm:jvmTest
 ./gradlew :brick_storage:jvmTest

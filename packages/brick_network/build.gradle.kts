@@ -49,6 +49,8 @@ kotlin {
         commonMain.dependencies {
             // put your Multiplatform dependencies here
             api(project(":brick_foundation"))
+            // 公开签名里出现 Logger（debug 日志能接管），所以是 api；Ktor 的 Logging 输出也转给它
+            api(project(":brick_log"))
             api(libs.ktor.client.core)
             // 只在 brickDefaults() 内部 install，公共签名里没有，降到 implementation
             implementation(libs.ktor.client.content.negotiation)

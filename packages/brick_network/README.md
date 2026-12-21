@@ -1,7 +1,8 @@
 # brick_network
 
-Ktor 封装层。只做四件事：统一客户端配置、发请求、解信封、把 HTTP 失败翻译成负数码。
-依赖 `brick_foundation` + Ktor（core / content-negotiation / json），不涉及业务。
+Ktor 封装层。只做五件事：统一客户端配置、发请求、解信封、鉴权重放、大文件传输，
+把 HTTP 失败翻译成负数码。依赖 `brick_foundation` + `brick_log` + Ktor（core / content-negotiation / json），
+不涉及业务。
 
 ## 文件构成
 
@@ -12,6 +13,9 @@ Ktor 封装层。只做四件事：统一客户端配置、发请求、解信封
 | `ApiCall.kt`             | `requireHttpSuccess()`、`apiCall`、`apiOk`、`apiValue`                     |
 | `BrickJson.kt`           | 全局 `Json` 配置、`AppException.isHttpError` / `httpStatus`、HTTP 中文文案 |
 | `KtorExceptionMapper.kt` | 三种超时 → `TIMEOUT`，其余交给 `DefaultExceptionMapper`                    |
+| `auth/TokenProvider.kt`  | 谁提供 / 谁刷新 token 的接口（业务侧实现，建议落 `brick_secrets`）          |
+| `auth/BrickAuth.kt`      | 插件：自动带 token、401 刷新一次并重放、并发 401 只刷一次                   |
+| `transfer/Transfer.kt`   | `uploadMultipart`（multipart + 进度）、`download`（流式 + 进度）            |
 
 ## 客户端配置
 
@@ -151,12 +155,58 @@ val AppException.isHttpError: Boolean      // code in -599..-100
 val AppException.httpStatus: Int?          // 取回原始 HTTP 状态码，业务码返回 null
 ```
 
+## 鉴权：`BrickAuth`
+
+```kotlin
+val client = createHttpClient(tokenProvider = session)   // 一行装好
+```
+
+`TokenProvider` 由业务实现（`accessToken()` / `refresh()`），插件的职责只有三件：
+
+- 请求自动带 `Authorization: Bearer <token>`，没登录就不带；
+- 401 时调一次 `refresh()`，成功后**重放原请求**（最多一次）；
+- **并发 401 只刷一次**。首屏 5 个请求一起 401，如果各刷一次，后 4 次会拿旧 refresh token
+  把刚拿到的新 token 顶掉，用户直接被踢下线。实现是 `Mutex` + "进锁后再看一眼 token 是否已变"：
+  第一个真的刷，后面的直接重放。
+
+两个只能靠约定、插件管不到的坑：
+
+- `refresh()` 必须用**不带** `BrickAuth` 的客户端，否则刷新请求 401 会再触发刷新，绕成死循环；
+- 拿到的 token 会自动登记进 `BrickLog`，日志里不会出现原文。
+
+## 上传与下载
+
+```kotlin
+// 上传：multipart + 进度
+val body = client.uploadMultipart(
+    url = "$base/upload",
+    formData = formData {
+        append("file", bytes, Headers.build {
+            append(HttpHeaders.ContentDisposition, "filename=\"a.png\"")
+        })
+    },
+) { p -> progress = p.fraction }
+
+// 下载：流式，边收边落盘
+client.download(url = "$base/pkg.bin", sink = { buffer, length ->
+    fileSink.write(buffer, 0, length)
+}) { p -> progress = p.fraction }
+```
+
+- 上传收 `PartData` 而不是 `File`：common 没有文件抽象，各端手里是 ByteArray / 平台文件 / NSData；
+- 下载收 `sink` 而不是返回 `ByteArray`：300MB 的离线包读进内存就是 OOM；也不在这里建文件，
+  落盘交给调用方；
+- `TransferProgress.total` 可能是 `null`（服务端没给 `Content-Length`），此时 `fraction` 也是 `null`——
+  进度条该做"已传多少"的动画，而不是硬编 0 让人以为卡死。
+
 ## 测试
 
 ```bash
 ./gradlew :brick_network:jvmTest
 ```
 
-14 个用例，全部用 `MockEngine`，不需要真网络：信封解码、业务码不抛异常、
+21 个用例，全部用 `MockEngine`，不需要真网络：信封解码、业务码不抛异常、
 `-401` 负数码、后端 `msg` 优先、HTML 网关页、空体、缺 `code` 字段、
-`apiOk` 的 204 / 业务码拒绝 / 非 JSON、`apiValue` 裸数组 / 空体、503 文案兜底。
+`apiOk` 的 204 / 业务码拒绝 / 非 JSON、`apiValue` 裸数组 / 空体、503 文案兜底；
+鉴权 4 个（自动带 token、401 刷新后重放、并发 5 个 401 只刷一次、刷新失败原样返回 401）；
+传输 3 个（分块下载 + 进度到 100%、非 2xx 抛 `AppException`、multipart 上传取回响应体）。
