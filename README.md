@@ -18,6 +18,8 @@ brick_storage    存储层：KV 底座 + TTL JSON 缓存 + 内存 LRU（独立�
 
 brick_datastore  DataStore 封装：KeyValueStore 适配 + 类型化偏好 + Flow 监听（依赖 storage）
 
+brick_secrets    密钥托管：Keystore / Keychain / 0600 文件，给 brick_db 的口令找地方放（独立）
+
 brick_db         加密 SQLite（SQLCipher）：迁移 + 口令生成，android / jvm / ios（独立）
 
 brick_ui         状态渲染层：ResultStatus 四态 + 提示条 + 下拉刷新（只依赖 foundation）
@@ -37,6 +39,7 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 | `brick_ui`         | 四态渲染、warning 提示条、下拉刷新容器                      | [README](./packages/brick_ui/README.md)         |
 | `brick_page`       | 一次性事件、触底分页、一屏拼装                              | [README](./packages/brick_page/README.md)       |
 | `brick_datastore`  | DataStore 适配、类型化偏好、Flow 监听                       | [README](./packages/brick_datastore/README.md)  |
+| `brick_secrets`    | 口令托管：Keystore / Keychain / 0600 文件                   | [README](./packages/brick_secrets/README.md)    |
 | `brick_db`         | 加密 SQLite（SQLCipher）、版本化迁移、口令生成              | [README](./packages/brick_db/README.md)         |
 
 错误码三段式（详见 foundation README）：
@@ -47,7 +50,7 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 | `-599..-100` | 传输层，值 = `-HTTP 状态码`（401 → `-401`）                          |
 | `-1..-5`     | SDK 内部码：UNKNOWN / SERIALIZATION / NETWORK / TIMEOUT / EMPTY_BODY |
 
-基础库测试（132 个用例）：
+基础库测试（135 个用例）：
 
 ```bash
 ./gradlew :brick_foundation:jvmTest
@@ -55,6 +58,7 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 ./gradlew :brick_repo:jvmTest
 ./gradlew :brick_vm:jvmTest
 ./gradlew :brick_storage:jvmTest
+./gradlew :brick_secrets:jvmTest
 ./gradlew :brick_page:jvmTest
 ```
 
@@ -144,7 +148,7 @@ Intel 模拟器用户用不了。
 **只有类型出现在公共签名里的依赖才是 `api`**，其余一律 `implementation`：
 
 - `api`：Ktor `HttpClient`（`brickDefaults` 的参数、`apiCall` 的接收者）、`kotlinx.serialization.json`（`BrickJson` 暴露 `Json`）、Compose、`lifecycle-viewmodel`、`kotlinx-coroutines`
-- `implementation`：`ktor-client-content-negotiation`、`ktor-serialization-kotlinx-json`（只在 `brickDefaults()` 内部 `install`）、`kotlinx-browser`（只有 `LocalStorageStore` 用）
+- `implementation`：`ktor-client-content-negotiation`、`ktor-serialization-kotlinx-json`（只在 `brickDefaults()` 内部 `install`）、`kotlinx-browser`（只有 `LocalStorageStore` 用）、`kotlinx-serialization-json`（`brick_secrets` 的 jvm 实现内部用它存 JSON，公共签名里只有 `String`）
 
 要调版本就在 App 侧用 `resolutionStrategy` / constraint 覆盖，别来改库。
 
