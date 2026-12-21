@@ -37,7 +37,8 @@ fun <T> cacheThenRemote(
 
     when (val remote = safeCall(mapper, isEmpty, fromRemote)) {
         is ResultStatus.Success -> {
-            runCatching { writeCache(remote.data) }
+            val result = runCatching { writeCache(remote.data) }
+            result.isSuccess
             emit(remote)
         }
 

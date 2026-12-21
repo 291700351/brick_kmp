@@ -24,5 +24,9 @@ compose.desktop {
             packageName = "io.github.lee.kmp.apps.brick"
             packageVersion = "1.0.0"
         }
+        buildTypes.release.proguard {
+            configurationFiles.from("proguard-rules.pro")
+            // 如果之前没开压缩，这里就是它默认关闭的原因；开了才会走 R8
+        }
     }
 }

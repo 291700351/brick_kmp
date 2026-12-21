@@ -6,11 +6,11 @@
 
 要的是"**文件本身加密**"，不是"读写方便"。
 
-| 方案 | Android 加密 | iOS 加密 | 结论 |
-|---|---|---|---|
-| SQLDelight + `net.zetetic:sqlcipher-android` | ✅ | ❌ SQLCipher 官方明确说 KMP 的 iOS 不支持，要自己 cinterop + CocoaPods 链接 | 只能加密一半 |
-| Room KMP + SQLCipher | ✅ | ❌ 同上 | 同上 |
-| **sqlx4k-sqlite-cipher** | ✅ JNI | ✅ FFI | 三个目标行为一致 |
+| 方案                                         | Android 加密 | iOS 加密                                                                    | 结论             |
+|----------------------------------------------|--------------|-----------------------------------------------------------------------------|------------------|
+| SQLDelight + `net.zetetic:sqlcipher-android` | ✅           | ❌ SQLCipher 官方明确说 KMP 的 iOS 不支持，要自己 cinterop + CocoaPods 链接 | 只能加密一半     |
+| Room KMP + SQLCipher                         | ✅           | ❌ 同上                                                                     | 同上             |
+| **sqlx4k-sqlite-cipher**                     | ✅ JNI       | ✅ FFI                                                                      | 三个目标行为一致 |
 
 代价（必须知道）：
 
