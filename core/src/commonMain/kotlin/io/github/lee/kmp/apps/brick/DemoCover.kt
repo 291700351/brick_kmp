@@ -1,4 +1,4 @@
-package io.github.lee.kmp.apps.brick.di
+package io.github.lee.kmp.apps.brick
 
 /**
  * 演示用的封面图：**在代码里现拼一张 PNG**，仓库里不放任何二进制图片。
@@ -10,11 +10,15 @@ package io.github.lee.kmp.apps.brick.di
  * 3. 现拼的额外好处是**每个 id 出不同颜色的图**：列表里一眼能确认 12 张图各自加载成功，
  *    而且 URL 不同 = 磁盘缓存不同条目，"第二页回来命中缓存"这件事看得见。
  *
+ * **为什么放在 `:core` 而不是各写一份**：同一张封面要由两个后端产生——app 里的 `MockEngine`
+ * （离线演示）和 `:server`（真 HTTP）。两处各写一个编码器，颜色/尺寸迟早漂移，缓存命中也变得没法比。
+ * 下沉到 `:core` 后，"两边的图字节一致"是可以被测试直接断言的。
+ *
  * 实现上刻意只用 **stored（不压缩）deflate**：不需要实现 LZ77，几十行就写完，
  * 也不依赖任何编码库；代价是响应体大一点（约 40KB/张），在 mock 里完全无所谓。
  * CRC32 / adler32 都是定死的位运算，因此五个平台产出的字节完全一致，缓存行为也一样。
  */
-internal object DemoCover {
+object DemoCover {
 
     const val WIDTH: Int = 144
     const val HEIGHT: Int = 96

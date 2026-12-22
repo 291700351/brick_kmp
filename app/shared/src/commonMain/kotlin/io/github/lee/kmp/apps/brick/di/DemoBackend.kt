@@ -1,5 +1,6 @@
 package io.github.lee.kmp.apps.brick.di
 
+import io.github.lee.kmp.apps.brick.DemoCover
 import io.github.lee.brick.kmp.log.BrickLog
 import io.github.lee.brick.kmp.log.w
 import io.github.lee.brick.kmp.network.BrickJson
@@ -158,6 +159,7 @@ class DemoBackend {
      * 图也真的会进 Coil 的磁盘缓存——换成真后端时只需换 `createHttpClient(...)`，别的都不用动。
      *
      * 不认识的 id 也给一张图（按 id 取色），演示不需要 404 分支。
+     * 编码器在 `:core` 的 `DemoCover`，和 `:server` 用的是同一份——两边产出的字节可以逐字节比对。
      */
     private fun cover(scope: MockRequestHandleScope, path: String): HttpResponseData =
         scope.respond(

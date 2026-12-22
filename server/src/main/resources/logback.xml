@@ -1,12 +1,17 @@
 <configuration>
     <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{YYYY-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{28} - %msg%n</pattern>
         </encoder>
     </appender>
-    <root level="trace">
+
+    <!-- trace 会把 Netty 的每个事件、每帧都打出来，看请求日志时完全淹没在噪音里 -->
+    <root level="INFO">
         <appender-ref ref="STDOUT"/>
     </root>
+
+    <logger name="io.netty" level="WARN"/>
     <logger name="org.eclipse.jetty" level="INFO"/>
-    <logger name="io.netty" level="INFO"/>
+    <!-- 请求日志由 CallLogging 在 INFO 打，这里只压掉 Ktor 内部的 DEBUG -->
+    <logger name="io.ktor" level="INFO"/>
 </configuration>

@@ -359,9 +359,12 @@ DemoDetailScreen（只证明 demoId 传过来了）
 VM 不经过 app 的手：`DemoScreen` 的默认参数 `koinViewModel()` 直接从容器取，
 依赖链 `DemoViewModel <- DemoRepository <- DemoApi <- HttpClient` 全在 Koin 里接好。
 
-数据来自 `app/shared/.../di/DemoBackend.kt` + `MockClient.kt` 的 **MockEngine**（两页假数据，`cursor` 就是页码），
-所以不需要先起 `:server`、也不受 Android 模拟器网络影响。真客户端也已就绪，
-就是 `AppModule.kt` 里把 `createMockClient(...)` 换成 `createHttpClient(...)` 那一行。
+默认数据来自 `app/shared/.../di/DemoBackend.kt` + `MockClient.kt` 的 **MockEngine**，
+所以不起 `:server` 也能跑、也不受模拟器网络影响。
+
+`:server` 现在也是**能用的真后端**（同一套信封、同一份封面编码器、真 401 触发刷新、真 CORS），
+`./gradlew :server:run` 起来后，`AppModule.kt` 里把两个 `createMockClient(...)` 换成
+`createHttpClient(...)` 就切过去了——路由表、状态机、切换步骤见 [server/README.md](./server/README.md)。
 
 ### 登录流程：`features/auth` + `brick_session`
 
@@ -424,7 +427,8 @@ Web 端没有 `SecretStore`（`brick_secrets` 明确不提供）：用 `InMemory
   The most important subfolder is [commonMain](./core/src/commonMain/kotlin). If preferred, you
   can add code to the platform-specific folders here too.
 
-* [/server](./server/src/main/kotlin) is for the Ktor server application.
+* [/server](./server/src/main/kotlin) is for the Ktor server application
+  (路由表与"怎么把 App 切过来"见 [server/README.md](./server/README.md)).
 
 ### Running the apps
 
