@@ -9,6 +9,9 @@
 
 尚未打 tag：发布前要先在 Central Portal 认领 namespace，并确认 GPG 密钥可用。
 
+新增多 app 聚合：`apps/<名字>/` 下一个目录一个完整应用（`core` + `features/*` + `shared` + 四宿主），
+骨架在 `templates/app`、生成脚本 `scripts/new-app.sh`，依赖全是本地 `project(":brick_*_")`，改库立即生效。
+
 ### 分层
 
 | 模块               | 职责                                                                                  |

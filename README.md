@@ -239,6 +239,36 @@ app 那边两行接上：`modules(appModule, orderModule)` + `orderScreen(naviga
 
 页面只收 `() -> Unit` / `(T) -> Unit` 回调，既不 import 导航类型，也不 import 别人的 feature。
 
+### 新建一个 App（一个仓库多个 app）
+
+`apps/<名字>/` 下的每个目录是一个完整应用，依赖全部是**本地模块依赖**（`project(":brick_ui")`）：
+改库代码立刻在这个 app 里生效，不需要 `publishToMavenLocal`、也不用升坐标。
+为什么不做成独立仓库：`brick_*` 还在演进，独立仓库每次改动都要发版本才能验证，成本比收益高。
+
+```bash
+./scripts/new-app.sh notes io.github.lee.kmp.apps.notes   # 参数：目录名、包名（= applicationId）
+./gradlew :apps:notes:desktopApp:run                      # 桌面最快看到效果
+```
+
+生成出来的结构（骨架在 `templates/app`，脚本负责改名 + 复制二进制资源）：
+
+| 目录 | Gradle 模块 | 内容 |
+|---|---|---|
+| `core/` | `:apps:<名字>:core` | 路由字符串 + `AppNavigator` 接口，零 UI 依赖 |
+| `features/hello/` | `:apps:<名字>:features:hello` | 一个空 feature：列表页 + 详情页 + Koin module |
+| `shared/` | `:apps:<名字>:shared` | 组合根：主题 → Scaffold → NavHost，四宿主共用 |
+| `androidApp/` | `:apps:<名字>:androidApp` | `Application` 起容器 + `setContent { App() }` |
+| `desktopApp/` | `:apps:<名字>:desktopApp` | `main()` 起容器 + `Window { App() }` |
+| `webApp/` | `:apps:<名字>:webApp` | js / wasmJs 共用一份 `main()` |
+| `iosApp/` | — | Xcode 工程，框架 `Shared` 来自 `shared` 模块 |
+
+`apps/` 不需要手改 `settings.gradle.kts`：`loadApps("apps")` 会扫目录自动 include
+（`_` 开头跳过，规则同 `packages/`、`features/`）。
+
+Android 启动图标、iOS 的 `.xcodeproj` 与 `xcassets` 是二进制，脚本从仓库现有的 `app/` 复制一份，
+之后换成自己的就行。根目录的 `app/` 是仓库自带的示例 App（登录 + 分页 + 图片 + `:server` 联调），
+新项目走 `apps/`，两者互不影响。
+
 ### 依赖注入：Koin
 
 为什么是 Koin，而不是另外两个常见选项：
@@ -457,6 +487,9 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
   - Wasm target (faster, modern browsers): `./gradlew :app:webApp:wasmJsBrowserDevelopmentRun`
   - JS target (slower, supports older browsers): `./gradlew :app:webApp:jsBrowserDevelopmentRun`
 - iOS app: open the [/app/iosApp](./app/iosApp) directory in Xcode and run it from there.
+
+For an app created under `apps/<名字>` (see 新建一个 App 一节), swap the `:app:` prefix for `:apps:<名字>:`,
+e.g. `./gradlew :apps:notes:desktopApp:run` / `./gradlew :apps:notes:androidApp:installDebug`.
 
 ### Running tests
 
