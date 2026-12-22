@@ -12,6 +12,7 @@ jetbrains-lifecycle = "2.11.0"
 navigation = "2.10.0"
 androidx-testRunner = "1.7.0"
 composeMultiplatform = "1.13.0"
+coil = "3.7.0"
 kotlin = "2.5.0"
 kotlin-wrappers = "2026.12.2"
 kotlinx-coroutines = "1.11.0"
@@ -52,6 +53,9 @@ compose-material3 = { module = "org.jetbrains.compose.material3:material3", vers
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
 compose-uiToolingPreview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }
+# Coil 3：图片加载（KMP，js/wasmJs 也支持）。-network-ktor3 走仓库已有的 Ktor 客户端
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+coil-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
 androidx-testRunner = { module = "androidx.test:runner", version.ref = "androidx-testRunner" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
 compose-uiTooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "composeMultiplatform" }

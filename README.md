@@ -27,6 +27,7 @@ brick_config     运行时配置：baseUrl 归一化 + 环境推导日志阈值
 brick_db         加密 SQLite（SQLCipher）：迁移 + 口令生成，android / jvm / ios（独立）
 
 brick_ui         状态渲染层：ResultStatus 四态 + 提示条 + 下拉刷新（只依赖 foundation）
+brick_image      图片加载：Coil 3 薄封装，图片与接口共用同一个 Ktor 引擎（独立）
 
 brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（依赖 ui / vm / foundation）
 ```
@@ -49,6 +50,7 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 | `brick_file`       | 平台目录 + 原子写（files / cache / temp）                     | [README](./packages/brick_file/README.md)       |
 | `brick_config`     | 运行时配置：baseUrl 归一化、环境 → 日志阈值                   | [README](./packages/brick_config/README.md)     |
 | `brick_db`         | 加密 SQLite（SQLCipher）、版本化迁移、口令生成              | [README](./packages/brick_db/README.md)         |
+| `brick_image`      | Coil 3 薄封装、磁盘/内存缓存、与接口共用 Ktor 引擎         | [README](./packages/brick_image/README.md)      |
 
 错误码三段式（详见 foundation README）：
 
