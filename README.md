@@ -60,7 +60,7 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 | `-599..-100` | 传输层，值 = `-HTTP 状态码`（401 → `-401`）                          |
 | `-1..-5`     | SDK 内部码：UNKNOWN / SERIALIZATION / NETWORK / TIMEOUT / EMPTY_BODY |
 
-基础库测试（201 个用例）：
+测试（共 212 个用例：packages 187 + `app/shared` 4 + `brick_db` 6 + `:server` 15）：
 
 ```bash
 ./gradlew :brick_foundation:jvmTest
@@ -73,8 +73,14 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 ./gradlew :brick_vm:jvmTest
 ./gradlew :brick_storage:jvmTest
 ./gradlew :brick_secrets:jvmTest
+./gradlew :brick_datastore:jvmTest
 ./gradlew :brick_page:jvmTest
+./gradlew :brick_db:jvmTest          # 测试进程自动用 JDK 21（build 里已配 launcher）
+./gradlew :server:test
 ```
+
+`brick_ui` 与 `brick_image` 目前没有单元测试：前者是纯 Compose 渲染（要 instrumented / 截图测试才有意义），
+后者依赖 Coil 的运行时行为，编译期验证不了——两者的验收都还在人工路径上。
 
 ### 5 分钟上手
 
@@ -181,6 +187,7 @@ CENTRAL_USERNAME=xxx CENTRAL_PASSWORD=yyy scripts/publish-central.sh
 | AGP / compileSdk / minSdk | 9.5.0 / 37 / 24  |
 
 目标平台：`android`、`jvm`、`js(browser)`、`wasmJs(browser)`、`iosArm64`、`iosSimulatorArm64`。
+**唯一例外是 `brick_db`**：只发 android / jvm / ios（浏览器没有可写的文件系统，SQLCipher 也没有 wasm 产物）。
 **没有 `iosX64`**——`org.jetbrains.androidx.lifecycle` 的 iosX64 变体在 Maven 是 404，
 Intel 模拟器用户用不了。
 
@@ -256,7 +263,7 @@ Compose 侧的两个坐标（`koin-compose` / `koin-compose-viewmodel`）由用�
 | `app/shared/.../di/AppModule.kt` | `appModule`：跨 feature、与宿主相关的东西（`AppConfig`、两个 `HttpClient`、`SecretStore`、`SecretSession`） |
 | `features/<模块>/.../XxxDi.kt` | 每个 feature 自己的 `module { }`：Api / Repo / VM |
 | `app/shared/.../di/KoinInit.kt` | `brickModules`：全 app 的模块清单，四个宿主 + `@Preview` 都只认这一处 |
-| `app/shared/.../App.kt` | `KoinContext(getKoin()) { AppRoot() }`——只借容器，不负责 start / close |
+| `app/shared/.../App.kt` | 只有 `AppRoot()`——Koin 4.2 起 Compose 默认就取全局容器，不需要再套 `KoinContext` |
 
 **三种作用域，选错会出真 bug：**
 
@@ -273,7 +280,8 @@ Compose 侧的两个坐标（`koin-compose` / `koin-compose-viewmodel`）由用�
 | Web（js / wasm） | `main()` | `startBrickKoin()` |
 | iOS | `MainViewController()` | `startBrickKoin()`（幂等，Xcode 预览重复调用不炸） |
 
-`App()` 里只有 `KoinContext(getKoin()) { AppRoot() }`，**不负责 start / close**。三个理由：
+`App()` 里只有 `AppRoot()`，**不负责 start / close**（Koin 4.2 起 `KoinContext` 已废弃：
+`LocalKoinScopeContext` 的默认值就是全局容器的 rootScope，宿主早就 `startBrickKoin()` 过了）。三个理由：
 
 1. Android 的进程级时机是 `Application.onCreate`，放 `setContent` 里会随 Activity 重建反复 close/open，
    `single` 的 HttpClient（连接池 + 线程池）跟着一起废掉；
@@ -335,9 +343,12 @@ Cannot inline bytecode built with JVM target 17 into bytecode that is being buil
 
 规则：**新增模块时两个 jvmTarget 都要写**，模板 `packages/_brick` 和 `features/_feature` 里已经带好了。
 
-**唯一例外：`:brick_db`。** 它依赖的 sqlx4k 是 Java 21 字节码（class 65），所以跑它的单元测试和桌面端
-运行都需要 **JDK 21**（编译配置不变，仍输出 JVM 11）。`./gradlew :brick_db:jvmTest` 在 JDK 17 上会报
-`UnsupportedClassVersionError: class file version 65.0`，不是配置写错了。
+**唯一例外：`:brick_db`。** 它依赖的 sqlx4k 是 Java 21 字节码（class 65）：
+
+- **编译**不变，仍是 JVM 11；
+- 它自己的**单元测试**在 `brick_db/build.gradle.kts` 里给 `Test` 任务指定了 JDK 21 的 launcher，
+  `./gradlew :brick_db:jvmTest` 不用你手动换 JDK（Gradle 缺 21 时会按 foojay 规则自己拉一套）；
+- **桌面端运行时**仍然需要 JDK 21（那是宿主的事，不归构建管）。
 
 ### 跑起来：`features/demo`
 
@@ -362,8 +373,11 @@ VM 不经过 app 的手：`DemoScreen` 的默认参数 `koinViewModel()` 直接�
 默认数据来自 `app/shared/.../di/DemoBackend.kt` + `MockClient.kt` 的 **MockEngine**，
 所以不起 `:server` 也能跑、也不受模拟器网络影响。
 
+地址只有一个来源：`appModule` 用 `DEMO_BASE_URL` 建出 `AppConfig`，
+`features/demo` 的 `DemoApi` 也吃 `get<AppConfig>().baseUrl`——feature 里没有第二份常量，改一处全跟着走。
+
 `:server` 现在也是**能用的真后端**（同一套信封、同一份封面编码器、真 401 触发刷新、真 CORS），
-`./gradlew :server:run` 起来后，`AppModule.kt` 里把两个 `createMockClient(...)` 换成
+`./gradlew :server:run` 起来后，`AppModule.kt` 里改 `DEMO_BASE_URL`、把两个 `createMockClient(...)` 换成
 `createHttpClient(...)` 就切过去了——路由表、状态机、切换步骤见 [server/README.md](./server/README.md)。
 
 ### 登录流程：`features/auth` + `brick_session`

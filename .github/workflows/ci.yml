@@ -7,10 +7,15 @@ on:
       - "packages/**"
       - "features/**"
       - "app/**"
+      # core / server 也是真模块，改了它们却不触发 CI 等于没 CI
+      - "core/**"
+      - "server/**"
       - "gradle/**"
+      - "gradle.properties"
       - "build-logic/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
+      - "scripts/**"
       - ".github/workflows/**"
   pull_request:
   workflow_dispatch:
@@ -51,14 +56,18 @@ jobs:
           :brick_ui:compileCommonMainKotlinMetadata
           :brick_datastore:compileCommonMainKotlinMetadata
           :brick_secrets:compileCommonMainKotlinMetadata
+          :brick_log:compileCommonMainKotlinMetadata
+          :brick_config:compileCommonMainKotlinMetadata
+          :brick_session:compileCommonMainKotlinMetadata
+          :brick_file:compileCommonMainKotlinMetadata
+          :brick_image:compileCommonMainKotlinMetadata
           :brick_db:compileCommonMainKotlinMetadata
           --continue
           --stacktrace
 
       # 只跑 common 逻辑与 JVM 测试：js / wasm 的 npm 安装依赖网络，在这里跑容易误红。
-      # brick_db 不在这里：sqlx4k 是 class 65，而 test 用的还是 toolchain 17 的 JVM，
-      # 光把 setup-java 换成 21 没用（任务用的是 toolchain launcher），要先在它的 build.gradle.kts 里
-      # 给 jvmTest 指定 21 的 javaLauncher，那是另一份补丁。
+      # brick_db 的 Test 任务已经在 build.gradle.kts 里指定了 JDK 21 launcher（sqlx4k 是 class 65），
+      # Gradle 会按 foojay 规则自己拉一套 21，所以这里可以直接带上它。
       - name: JVM tests
         run: >
           ./gradlew
@@ -70,7 +79,12 @@ jobs:
           :brick_page:jvmTest
           :brick_datastore:jvmTest
           :brick_secrets:jvmTest
+          :brick_db:jvmTest
           --stacktrace
+
+      # 演示后端：信封 / 401→刷新→重放 / 分页游标 / 封面字节，全在这 15 个用例里
+      - name: Server tests
+        run: ./gradlew :server:test --stacktrace
 
       # publish 会真的打 android 的 AAR：androidMain（Keystore / DataStore 那部分）在这里才算编过
       - name: Publish to local repo
@@ -81,7 +95,8 @@ jobs:
         run: |
           set -e
           for m in brick-foundation brick-network brick-repo brick-vm brick-storage brick-ui brick-page \
-                   brick-datastore brick-secrets brick-db; do
+                   brick-datastore brick-secrets brick-log brick-config brick-session brick-file \
+                   brick-image brick-db; do
             ls build/maven-repo/io/github/lee/brick/kmp/"$m"/*/*-sources.jar > /dev/null \
               || { echo "缺少源码包: $m"; exit 1; }
           done
@@ -116,6 +131,12 @@ jobs:
           ./gradlew
           :brick_network:compileKotlinIosArm64
           :brick_secrets:compileKotlinIosArm64
+          :brick_storage:compileKotlinIosArm64
+          :brick_datastore:compileKotlinIosArm64
+          :brick_file:compileKotlinIosArm64
+          :brick_log:compileKotlinIosArm64
+          :brick_image:compileKotlinIosArm64
+          :brick_db:compileKotlinIosArm64
           --stacktrace
 
   android-app:

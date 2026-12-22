@@ -64,6 +64,9 @@ kotlin {
             api(project(":brick_page"))
             api(project(":brick_ui"))
 
+            // AppConfig.baseUrl：地址的唯一来源（feature 里不写第二份）
+            api(project(":brick_config"))
+
             // HttpClient 由 app 注入，这里只用到类型与 HttpRequestBuilder
             api(libs.ktor.client.core)
 

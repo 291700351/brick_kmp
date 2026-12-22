@@ -4,6 +4,10 @@ plugins {
     id("brick.publishing")
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.androidMultiplatformLibrary)
+    // commonTest 里的 @Serializable DTO 需要它。**生产代码用不到**，但少了插件照样能编过：
+    // `decodeFromString<T>` 是 inline reified，只有运行期才因为没有 `serializer()` 而炸，
+    // 再被 `apiCall` 收敛成 -2(SERIALIZATION)——NetworkRepositoryTest 的三个用例就是这么红的。
+    alias(libs.plugins.kotlinSerialization)
 }
 
 kotlin {

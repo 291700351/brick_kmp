@@ -111,6 +111,10 @@ fun HttpClientConfig<*>.brickDefaults(
         retryOnExceptionIf(maxRetries) { request, _ ->
             request.method == HttpMethod.Get || request.method == HttpMethod.Head
         }
+        // 必须显式关掉：只配 `retryOnExceptionIf` 时 5xx 也会被重试（实测 3 次请求），
+        // 与"5xx 是后端确定性失败、重试只会多打两遍服务器"的约定冲突。
+        // 关掉之后：网络异常仍按 maxRetries 重试，5xx / 4xx 一次就返回。
+        retryOnServerErrors(0)
         // 指数退避：第 1 次 ~1s、第 2 次 ~2s，抖动由库内部加，避免一群客户端同时重试打崩后端
         exponentialDelay(base = 2.0, maxDelayMs = 4_000)
     }

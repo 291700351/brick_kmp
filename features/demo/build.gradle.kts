@@ -63,6 +63,10 @@ kotlin {
             // 列表封面用 BrickImage（Coil 3 薄封装），图片走 app 注入的同一个 HttpClient
             api(project(":brick_image"))
 
+            // AppConfig.baseUrl：**唯一的地址来源**。原先 feature 自带一份 MOCK_BASE_URL，
+            // 改 AppModule 切真后端时它不会跟着变，请求还是打到 mock.brick.local
+            api(project(":brick_config"))
+
             // HttpClient 由 app 注入，这里只用到类型与 HttpRequestBuilder
             api(libs.ktor.client.core)
 

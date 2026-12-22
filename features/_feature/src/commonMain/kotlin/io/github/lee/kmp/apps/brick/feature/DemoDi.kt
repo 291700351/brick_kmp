@@ -1,5 +1,6 @@
 package io.github.lee.kmp.apps.brick.feature
 
+import io.github.lee.brick.kmp.config.AppConfig
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
@@ -14,8 +15,8 @@ import org.koin.dsl.module
  */
 val demoModule = module {
 
-    // baseUrl 由 app 决定：接真后端时把它换成 appModule 里的配置项（`single { AppConfig(...) }`）
-    single { DemoApi(get(), baseUrl = MOCK_BASE_URL) }
+    // baseUrl 由 app 决定：appModule 里 `single { AppConfig(baseUrl = ...) }` 是唯一来源
+    single { DemoApi(get(), baseUrl = get<AppConfig>().baseUrl) }
 
     // 无状态的 Repo 用 single；持有页面级状态（搜索词缓存之类）就换 factory
     single { DemoRepository(get()) }
@@ -24,5 +25,3 @@ val demoModule = module {
     // 构造函数加参数时这里不用动
     viewModelOf(::DemoViewModel)
 }
-
-private const val MOCK_BASE_URL: String = "http://mock.brick.local"

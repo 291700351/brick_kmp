@@ -7,6 +7,9 @@ plugins {
 }
 
 kotlin {
+    // 与 packages / features / app 保持一致：编译用 JDK 17，产出 JVM 11
+    jvmToolchain(17)
+
     iosArm64()
     iosSimulatorArm64()
     jvm {

@@ -16,6 +16,9 @@ plugins {
 }
 
 kotlin {
+    // 全仓统一：编译用 JDK 17，jvm / android 产出 11
+    jvmToolchain(17)
+
     listOf(
         iosArm64(),
         iosSimulatorArm64()

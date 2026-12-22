@@ -56,3 +56,15 @@ kotlin {
         }
     }
 }
+
+/**
+ * 单元测试单独用 JDK 21 跑。
+ *
+ * sqlx4k 的 JVM / Android 产物是 Java 21 字节码（class 65），用 toolchain 17 的 launcher 起测试进程会直接
+ * `UnsupportedClassVersionError`。编译目标不用动（仍然输出 JVM 11），只有跑测试的 JVM 需要 21。
+ * 不给这一行，`:brick_db:jvmTest` 在 JDK 17 的机器上永远红，CI 也就只能把它排除在外。
+ */
+val testJdk21 = extensions.getByType<JavaToolchainService>().launcherFor {
+    languageVersion.set(JavaLanguageVersion.of(21))
+}
+tasks.withType<Test>().configureEach { javaLauncher.set(testJdk21) }
