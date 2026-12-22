@@ -14,7 +14,7 @@
 | `Files.kt`            | 原子写、读、递归大小、递归删、缓存清空、`openSink`（给下载落盘）        |
 | `AppDirs.android.kt`  | `androidAppDirs(context)`：`filesDir` / `cacheDir` / `cacheDir/tmp`      |
 | `AppDirs.ios.kt`      | `iosAppDirs()`：Application Support / Caches / `NSTemporaryDirectory()`   |
-| `AppDirs.jvm.kt`      | `jvmAppDirs("brick")`：`~/.brick/{files,cache,temp}`                     |
+| `AppDirs.jvm.kt`      | `jvmAppDirs("brick")`：按 OS 惯例（见下）                                 |
 
 实现基于 `kotlinx-io` 的 `SystemFileSystem`（`brick_foundation` 已经在用它拿跨平台 `IOException`），
 所以 common 里就能写完，不需要 `expect/actual`。
@@ -46,6 +46,18 @@ dirs.clearCache()
 - **`files` / `cache` / `temp` 必须分开**。放错目录是真实事故：加密库放 `cache`，系统清缓存后
   用户的库就"消失"；可再生的缓存放 `files`，存储会一路涨到卸载。iOS 上 `files` 映射到
   Application Support 而不是 Documents——后者会被 iCloud 备份，用户还能在"文件"App 里删掉。
+
+桌面（`AppDirs.jvm.kt`）**按各平台惯例**，不是一律 `~/.app`：
+
+| 平台 | files | cache |
+|---|---|---|
+| macOS | `~/Library/Application Support/<app>` | `~/Library/Caches/<app>` |
+| Linux | `$XDG_DATA_HOME/<app>`（缺省 `~/.local/share/<app>`） | `$XDG_CACHE_HOME/<app>`（缺省 `~/.cache/<app>`） |
+| Windows | `%APPDATA%\<app>` | `%LOCALAPPDATA%\<app>\cache` |
+
+理由不是洁癖：macOS 的 Time Machine、Linux 的备份/清理脚本、Windows 的漫游配置都按这些目录做取舍，
+把用户数据塞进 `~/.app` 会被备份策略静默漏掉。`~/.<app>/files` 已存在的旧布局会自动继续使用，
+升级不会"数据消失"。
 - **写文件一律 `writeAtomically`**。直接 `sink(path)` 写到一半被杀进程，留下的是半截文件：
   JSON 解析失败、加密库打不开。`atomicMove` 在同一文件系统内是 rename，要么旧内容要么新内容。
   只有流式下载这种"大文件、允许重来"的场景才用 `openSink`。

@@ -1,6 +1,7 @@
 # brick_db
 
-加密 SQLite：**SQLCipher + sqlx4k**，Android / JVM / iOS 同一套 API，同一个 Rust 内核。
+加密 SQLite：**SQLCipher + sqlx4k**，Android / iOS / macOS / Linux / Windows 同一套 API，同一个内核；
+Web（wasmJs）用官方 `@sqlite.org/sqlite-wasm` + OPFS，**同一份 commonMain 代码，但没有文件加密**。
 
 ## 为什么是 sqlx4k，不是 SQLDelight
 
@@ -19,7 +20,7 @@
   `UnsupportedClassVersionError: class file version 65.0`。
 - 不是 SQLDelight 那种编译期校验的 DSL，就是**裸 SQL + 命名参数**。对"薄封装"这个定位反而是对的：
   不引入 codegen 插件、不生成 schema 类、`.sq` 文件不需要额外构建步骤。
-- 浏览器没有对应产物（SQLCipher 没有 wasm 版），所以本模块**只有 android / jvm / ios 三个目标**。
+- 浏览器没有 SQLCipher 的产物，所以 web 走 `sqlx4k-sqlite`（非加密）+ OPFS，见下面「平台差异」。
 
 ## 用法
 
@@ -29,8 +30,10 @@ val passphrase = secrets.getString("db.passphrase")
     ?: DatabasePassphrases.random().also { secrets.putString("db.passphrase", it) }   // 32 字节 hex
 
 // 2. 打开：一个库文件全进程只能有一个实例，AppGraph 里单例
+//    返回 brick_db.BrickSql（= sqlx4k.Driver），三端和 web 是同一个类型
 val db = openBrickDatabase(
     directory = androidDatabaseDirectory(context),   // 或 iosDatabaseDirectory() / jvmDatabaseDirectory()
+                                                    // web 上这个参数被忽略（OPFS 按 fileName 平铺）
     config = BrickDatabaseConfig("brick.db", passphrase),
 )
 
@@ -47,6 +50,32 @@ db.fetchAll("select id, body from note;").getOrThrow().rows.map { it.get("body")
 // 5. 事务
 db.transaction { tx -> tx.execute("update note set body = 'x' where id = 1;").getOrThrow() }
 ```
+
+## 平台差异（Web）
+
+| | Android / iOS / 桌面 | Web（wasmJs） |
+|---|---|---|
+| 驱动 | `sqlx4k-sqlite-cipher`（SQLCipher） | `sqlx4k-sqlite`（官方 `@sqlite.org/sqlite-wasm`） |
+| 文件加密 | ✅ 文件本身加密 | ❌ **明文**，`passphrase` 被忽略（只会打一条 WARN） |
+| 持久化 | 应用私有目录 | 源站 OPFS，刷新后仍在 |
+| 连接 | `maxConnections` 可调 | 固定 1（上游对文件库只开一个连接，调大无效） |
+| 并发 | 多连接 + WAL | **同一个库同时只能一个标签页用**，回滚日志模式 |
+| 迁移 | `applyMigrations(*BrickMigration)` | 同左（浏览器没有目录可扫，SQL 必须走参数传） |
+
+用 `brickDatabaseEncryption` 判断当前平台的能力，别在设置页上假装浏览器也加密：
+
+```kotlin
+when (brickDatabaseEncryption) {
+    BrickDatabaseEncryption.Supported -> Text("本机数据库已加密")
+    BrickDatabaseEncryption.Unavailable -> Text("浏览器版不加密，仅本机缓存")
+}
+```
+
+web 端还要知道的三件事：
+
+1. **配额由浏览器决定**，没有可靠的查询接口；用户清站点数据就等于删库，导出功能要在明确的位置提示。
+2. **多标签页会失败**：同一个库文件被第二个标签页打开会报错，别假设"开几个 tab 都行"。
+3. **Safari 需要实测**：OPFS 的支持度和配额策略与 Chrome 不同，别只在 Chrome 上验收。
 
 ## 口令放哪（决定加密是否真的成立）
 

@@ -1,7 +1,6 @@
 package io.github.lee.brick.kmp.db
 
 import io.github.smyrgeorge.sqlx4k.impl.migrate.MigrationFile
-import io.github.smyrgeorge.sqlx4k.sqlite.cipher.ISQLiteCipher
 
 /**
  * 一条版本化迁移。`version` 只增不改：已经发布出去的脚本改了也不会重跑，新旧库会悄悄分叉。
@@ -28,10 +27,13 @@ class BrickMigration(
 /**
  * 按版本顺序执行迁移，已跑过的自动跳过（sqlx4k 在库里维护自己的 `migrations` 表）。
  *
+ * 面向 [BrickSql]（= `sqlx4k.Driver`）而不是某个具体驱动：浏览器没有文件系统去扫迁移目录，
+ * 只能把 SQL 当参数传进来，这条路径恰好是所有目标都支持的。
+ *
  * **不要套在自己的 transaction 里**：`migrate` 自己管事务，套一层会出现
  * "迁移记录回滚了但表已经建好"的错位。
  */
-suspend fun ISQLiteCipher.applyMigrations(vararg migrations: BrickMigration): Result<Unit> {
+suspend fun BrickSql.applyMigrations(vararg migrations: BrickMigration): Result<Unit> {
     if (migrations.isEmpty()) return Result.success(Unit)
     val sorted = migrations.sortedBy { it.version }
     val duplicated = sorted.zipWithNext().firstOrNull { (a, b) -> a.version == b.version }

@@ -187,9 +187,21 @@ CENTRAL_USERNAME=xxx CENTRAL_PASSWORD=yyy scripts/publish-central.sh
 | AGP / compileSdk / minSdk | 9.5.0 / 37 / 24  |
 
 目标平台：`android`、`jvm`、`js(browser)`、`wasmJs(browser)`、`iosArm64`、`iosSimulatorArm64`。
-**唯一例外是 `brick_db`**：只发 android / jvm / ios（浏览器没有可写的文件系统，SQLCipher 也没有 wasm 产物）。
+`jvm` 一个目标同时覆盖 **macOS / Linux / Windows** 桌面（Compose Desktop 就是 JVM），
+目录按各平台惯例落（`~/Library/Application Support` / `$XDG_DATA_HOME` / `%APPDATA%`，见 `brick_file`）。
+
 **没有 `iosX64`**——`org.jetbrains.androidx.lifecycle` 的 iosX64 变体在 Maven 是 404，
 Intel 模拟器用户用不了。
+
+### `brick_db` 的两条平台限制
+
+都来自上游产物，不是本仓库的取舍：
+
+- **没有 `js` 目标，只有 `wasmJs`**：`sqlx4k-sqlite` 只发 `wasm-js`，不发 `js`。依赖它的模块
+  若仍保留 `js` 目标，只能把 db 用法放进 `wasmJsMain`。
+- **浏览器里没有文件加密**：`sqlx4k-sqlite-cipher`（SQLCipher）不发 wasm，web 走官方
+  `@sqlite.org/sqlite-wasm` + OPFS，库文件是明文、`passphrase` 被忽略。用 `brickDatabaseEncryption`
+  查询能力，别在 UI 上假装"浏览器也加密"。
 
 ### 依赖策略
 

@@ -27,6 +27,9 @@ kotlinx-browser = "0.6.1"
 
 [libraries]
 # 加密 SQLite（SQLCipher，Android / JVM / iOS 同一套 Rust 内核）
+sqlx4k-core = { module = "io.github.smyrgeorge:sqlx4k", version.ref = "sqlx4k" }
+# 非加密驱动：只有它和它上面的 core 有 wasm-js 产物，web 端只能用它
+sqlx4k-sqlite = { module = "io.github.smyrgeorge:sqlx4k-sqlite", version.ref = "sqlx4k" }
 sqlx4k-sqlite-cipher = { module = "io.github.smyrgeorge:sqlx4k-sqlite-cipher", version.ref = "sqlx4k" }
 # DataStore：core + preferences-core 是 KMP；不带 -core 的 datastore-preferences 只有 Android
 androidx-datastore-core = { module = "androidx.datastore:datastore-core", version.ref = "datastore" }

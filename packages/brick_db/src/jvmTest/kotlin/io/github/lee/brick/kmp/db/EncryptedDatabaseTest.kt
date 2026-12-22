@@ -22,8 +22,10 @@ class EncryptedDatabaseTest {
         val dir = tempDir()
         val db = openBrickDatabase(dir, BrickDatabaseConfig("t.db", DatabasePassphrases.random()))
         try {
-            db.execute("create table note(id integer primary key, body text not null);").getOrThrow()
-            db.execute("insert into note(id, body) values (1, 'hello');").getOrThrow()
+            // 用 run() 而不是 .getOrThrow()：返回的受影响行数在测试里没意义，
+            // 直接 getOrThrow() 会被编译器报 "Unused return value"
+            db.run("create table note(id integer primary key, body text not null);")
+            db.run("insert into note(id, body) values (1, 'hello');")
             val rows = db.fetchAll("select body from note where id = 1;").getOrThrow()
             assertEquals(1, rows.size)
             assertEquals("hello", rows.rows.first().get("body").asString())
@@ -37,8 +39,8 @@ class EncryptedDatabaseTest {
         val dir = tempDir()
         val db = openBrickDatabase(dir, BrickDatabaseConfig("enc.db", DatabasePassphrases.random()))
         try {
-            db.execute("create table note(id integer primary key, body text);").getOrThrow()
-            db.execute("insert into note(body) values ('plain-text-marker');").getOrThrow()
+            db.run("create table note(id integer primary key, body text);")
+            db.run("insert into note(body) values ('plain-text-marker');")
         } finally {
             db.close().getOrThrow()
         }
@@ -52,7 +54,7 @@ class EncryptedDatabaseTest {
     fun `口令错误打不开`() = runTest {
         val dir = tempDir()
         openBrickDatabase(dir, BrickDatabaseConfig("p.db", DatabasePassphrases.random())).let { db ->
-            db.execute("create table note(id integer primary key, body text);").getOrThrow()
+            db.run("create table note(id integer primary key, body text);")
             db.close().getOrThrow()
         }
         // 口令错时 sqlx4k 抛 SQLError（code 26, file is not a database），不是 Result.failure
@@ -61,7 +63,8 @@ class EncryptedDatabaseTest {
             try {
                 wrong.fetchAll("select * from note;").getOrThrow()
             } finally {
-                runCatching { wrong.close() }
+                // 关不掉也不影响结论：上面那个"读出来了"的失败才是要报告的
+                wrong.close()
             }
         }
         assertTrue(failed.isFailure, "错误口令居然读出了数据")
@@ -72,7 +75,7 @@ class EncryptedDatabaseTest {
         val dir = tempDir()
         val db = openBrickDatabase(dir, BrickDatabaseConfig("plain.db"))
         try {
-            db.execute("create table t(id integer primary key);").getOrThrow()
+            db.run("create table t(id integer primary key);")
         } finally {
             db.close().getOrThrow()
         }
@@ -104,4 +107,9 @@ class EncryptedDatabaseTest {
     fun `口令不能含 NUL 字符`() {
         assertFailsWith<IllegalArgumentException> { BrickDatabaseConfig("x.db", "a\u0000b") }
     }
+}
+
+/** 执行一条 SQL，失败就抛：测试只关心"能不能跑通"，不关心受影响行数。 */
+private suspend fun BrickSql.run(sql: String) {
+    execute(sql).exceptionOrNull()?.let { throw it }
 }

@@ -20,14 +20,45 @@ class AppDirsTest {
         ).ensureExists()
     }
 
-    @Test
-    fun `jvmAppDirs 落在用户主目录下并建好三个目录`() {
-        val dirs = jvmAppDirs("brick-test")
+    /** 唯一名字：`~/.<name>` 一旦存在，jvmAppDirs 会走"老布局兼容"分支，断言就没意义了。 */
+    private fun uniqueName(): String {
+        val suffix = (1..6).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
+        return "brick-test-$suffix"
+    }
 
-        val home = System.getProperty("user.home")
-        assertTrue(dirs.files.toString().startsWith(home), dirs.files.toString())
-        assertTrue(dirs.files.toString().endsWith("/.brick-test/files"), dirs.files.toString())
+    @Test
+    fun `jvmAppDirs 落在平台数据目录下并建好三个目录`() {
+        val name = uniqueName()
+        val dirs = jvmAppDirs(name)
+
+        val path = dirs.files.toString().replace('\\', '/')
+        val os = System.getProperty("os.name").lowercase()
+        // 只断言"落在该平台该去的地方"，不钉死绝对路径：XDG_DATA_HOME / APPDATA 在 CI 上可能被改
+        when {
+            os.startsWith("mac") || os.startsWith("darwin") ->
+                assertTrue(path.endsWith("Library/Application Support/$name"), path)
+
+            os.startsWith("windows") ->
+                assertTrue(path.endsWith(name) && path.contains("AppData"), path)
+
+            else ->
+                assertTrue(
+                    path.endsWith("/$name") && path.contains("/.local/share"),
+                    path,
+                )
+        }
+        // 老布局 compat：新名字没有 ~/.<name>，必须走新分支
+        assertFalse(path.contains("/.${name}/"), path)
         assertTrue(dirs.files.exists() && dirs.cache.exists() && dirs.temp.exists())
+    }
+
+    @Test
+    fun `jvmAppDirs 传 create=false 时只算路径不建目录`() {
+        val name = uniqueName()
+        val dirs = jvmAppDirs(name, create = false)
+
+        assertTrue(dirs.files.toString().endsWith(name), dirs.files.toString())
+        assertFalse(dirs.files.exists() && dirs.cache.exists() && dirs.temp.exists(), "create=false 不该建目录")
     }
 
     @Test

@@ -42,7 +42,9 @@ fun brickArtifactId(publicationName: String): String {
     // 代价是"同时发 release + debug"会撞 id——本来就只发 release。
     val variant = publicationName.removeSuffix("Release").removeSuffix("Debug")
     val target = if (variant.isBlank() || variant == "release" || variant == "debug") "android" else variant
-    return "$artifactName-${target.lowercase()}"
+    // KMP 生态的坐标是 `-wasm-js`（见 org.jetbrains.compose.ui:ui-wasm-js），
+    // 直接 lowercase 会得到 `-wasmjs`，消费者照惯例写坐标就 404
+    return if (target == "wasmJs") "$artifactName-wasm-js" else "$artifactName-${target.lowercase()}"
 }
 
 val scmHome = "https://github.com/291700351/brick_kmp"
