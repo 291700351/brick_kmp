@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.lee.brick.kmp.image.BrickImageConfig
@@ -46,13 +47,21 @@ import org.koin.compose.koinInject
  * 3. 预览/测试可以直接套一个自己的容器，不必改 `App()`。
  */
 @Composable
-fun App() {
+fun App(
+    /**
+     * NavHost 建好之后回调一次，把返回栈交给宿主。
+     *
+     * 存在的唯一理由：web 端要靠它把浏览器历史接到导航图上（`navController.bindToBrowserNavigation()`）。
+     * Android / 桌面 / iOS 保持默认空实现——它们不共享这份"历史"。
+     */
+    onNavHostReady: suspend (NavController) -> Unit = {},
+) {
     // 这里不再套 `KoinContext { }`：Koin 4.2 把它标成 deprecated，理由是真的不需要了——
     // `LocalKoinScopeContext` 的默认值就是 `KoinPlatform.getKoin().scopeRegistry.rootScope`，
     // 而宿主早在组合之前就 `startBrickKoin()` 了，所以下面的 `koinInject()` / 登录页的 `koinViewModel()`
     // 直接从全局容器解析得到。@Preview 想脱离宿主预览，用
     // `KoinApplicationPreview(application = { modules(appModule) }) { AppRoot() }`。
-    AppRoot()
+    AppRoot(onNavHostReady)
 }
 
 /**
@@ -71,7 +80,7 @@ fun App() {
  * 用户看到的是"闪一下"。所以 `Unknown` 只显示一个转圈，读完才决定画哪棵树。
  */
 @Composable
-internal fun AppRoot() {
+internal fun AppRoot(onNavHostReady: suspend (NavController) -> Unit = {}) {
     BrickTheme {
         // 全局能力在这里装完就往下传：主题 + 图片加载器。登录态决定"画哪棵树"，那是 AppSession 的事。
         //
@@ -89,7 +98,7 @@ internal fun AppRoot() {
             // 图片和接口不会各说各话（"接口能过、图片 403"就是分开两套网络栈造成的）
             httpClient = http,
         ) {
-            AppSession()
+            AppSession(onNavHostReady)
         }
     }
 }
@@ -101,7 +110,7 @@ internal fun AppRoot() {
  * 两种关注点混在一个函数里，也会让 provider 那段无谓地缩进一层。
  */
 @Composable
-private fun AppSession() {
+private fun AppSession(onNavHostReady: suspend (NavController) -> Unit = {}) {
     val session = koinInject<Session>()
     val state by session.state.collectAsState()
 
@@ -114,7 +123,7 @@ private fun AppSession() {
         // 带上退出原因：刷新被后端拒绝（EXPIRED）或被踢（REVOKED）时，登录页要解释一句，
         // 否则用户只会觉得"我明明登录着，怎么突然回登录页了"
         is SessionState.LoggedOut -> LoginScreen(reason = current.reason)
-        is SessionState.LoggedIn -> MainScaffold()
+        is SessionState.LoggedIn -> MainScaffold(onNavHostReady)
     }
 }
 
@@ -137,11 +146,14 @@ private fun BootScreen() {
  * 接一个 feature = 一行：feature 自己导出 `NavGraphBuilder` 扩展，app 只把它挂进来。
  */
 @Composable
-private fun MainScaffold() {
+private fun MainScaffold(onNavHostReady: suspend (NavController) -> Unit = {}) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     // AppNavigator 的实现只在这建一次，往下传；feature 只认接口，不认 NavController
     val navigator = remember(nav) { NavControllerNavigator(nav) }
+
+    // LaunchedEffect 在组合提交之后才跑，这时 NavHost 的图已经建好，绑定浏览器历史不会丢首个 route
+    LaunchedEffect(nav) { onNavHostReady(nav) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },

@@ -52,8 +52,9 @@ kotlin {
 
             // 设计系统：BrickTheme 在这一层，切主题只改它
             implementation(project(":brick_ui"))
-            // 日志：BrickLog.install 在 startBrickKoin 里装一次，全 app 共用
-            implementation(project(":brick_log"))
+            // 启动装配：平台构建信息 + AppConfig + HttpClient + 日志（BrickLog.install）全在库里，
+            // app 侧只有 startBrickKoin 一行。它也 api 了 brick_log / brick_config / brick_network
+            implementation(project(":brick_boot"))
 
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

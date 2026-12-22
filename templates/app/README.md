@@ -42,6 +42,32 @@ apps/__APP_NAME__/
 5. `shared/di/KoinInit.kt` 的 `brickModules` 里加上新 feature 的 module；
 6. `shared/App.kt` 的 `NavHost` 里挂 `xxxGraph(navigator)`。
 
+## 初始化（DI / Http / 日志）
+
+这三样全在 `brick_boot` 里，app 侧只有 `shared/di/KoinInit.kt` 的三个东西：
+
+```kotlin
+private const val BASE_URL = "https://api.example.com"
+
+val appModule: Module = module { /* app 级单例 */ }
+val brickModules: List<Module> = listOf(appModule, helloModule)
+
+fun startBrickKoin(declaration: KoinAppDeclaration = {}): Koin =
+    brickStart(baseUrl = BASE_URL, modules = brickModules, declaration = declaration)
+```
+
+宿主入口照旧调 `startBrickKoin()`（Android 在 `AppApplication.onCreate`，其余在 `main` /
+`MainViewController`），幂等。启动后容器里就有：
+
+| 类型 | 来源 | 说明 |
+|---|---|---|
+| `BuildInfo` | 平台探测 | Android 读 `PackageManager`，iOS 读 `Info.plist` |
+| `AppConfig` | `brick_config` | `baseUrl` 归一化 + 日志阈值；拼路径用 `config.url(...)` |
+| `HttpClient` | `brick_network` | 单例，超时/重试/JSON/日志已配好，带 `tokenProvider` 后自动带 token |
+
+日志不用初始化：`brickStart` 已 `BrickLog.install(platformLogger(), config.logLevel)`，
+直接 `BrickLog.d(TAG, "...")`。接一个 feature 时只加一行 `xxxModule` 到 `brickModules`。
+
 ## 依赖
 
 所有 `brick_*` 都是**本地模块依赖**（`project(":brick_ui")`），改库代码立刻在本 app 生效，

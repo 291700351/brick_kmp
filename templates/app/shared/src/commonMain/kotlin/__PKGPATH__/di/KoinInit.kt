@@ -1,19 +1,35 @@
 package __APP_ID__.di
 
-import io.github.lee.brick.kmp.log.BrickLog
-import io.github.lee.brick.kmp.log.platformLogger
 import __APP_ID__.feature.hello.helloModule
+import io.github.lee.brick.kmp.boot.brickBootModules
+import io.github.lee.brick.kmp.boot.brickStart
+import io.github.lee.brick.kmp.config.BuildInfo
 import org.koin.core.Koin
-import org.koin.core.context.startKoin
 import org.koin.core.module.Module
 import org.koin.dsl.KoinAppDeclaration
 import org.koin.dsl.module
-import org.koin.mp.KoinPlatformTools
 
-/** app 级单例放这里（HttpClient、Repository、配置……）。 */
+/**
+ * 后端根地址，**整个 app 只写这一处**。
+ *
+ * 拼接口路径用 `AppConfig.url("v1", "notes")`，别在 Repository 里再拼一次 baseUrl——
+ * 尾斜杠、双斜杠这些坑只在 `AppConfig` 里修一次。要按包型分环境，把 [BASE_URL] 换成
+ * 按 `BuildInfo.isDebug` 分支（Android 的 debug 标记来自安装包的 DEBUGGABLE 位）。
+ */
+private const val BASE_URL: String = "https://api.example.com"
+
+/**
+ * app 级单例放这里：**跨 feature、和宿主相关**的东西。
+ *
+ * 平台构建信息、`AppConfig`、`HttpClient`、日志已由 `brick_boot` 装好，不用在这重复写：
+ * 需要就直接 `koinInject<HttpClient>()` / `koinInject<AppConfig>()`。
+ *
+ * feature 的 Repo / VM 不写在这——它们各自在模块内声明 `XxxModule`，app 只负责把列表拼起来。
+ * 删一个 feature = 删目录 + 删 [brickModules] 里的一行。
+ */
 val appModule: Module = module {
-    // singleOf(::AppConfig)
-    // single { createHttpClient() }
+    // singleOf(::XxxRepository)
+    // viewModelOf(::XxxViewModel)
 }
 
 /**
@@ -23,26 +39,23 @@ val appModule: Module = module {
 val brickModules: List<Module> = listOf(appModule, helloModule)
 
 /**
- * 启动依赖容器，**由各宿主入口调用一次**：
+ * 启动依赖容器：一行。配置、网络、日志都进 `brickStart` 了，加 feature 不需要动这里。
+ *
+ * 由各宿主入口调用一次：
  * - Android：`Application.onCreate()`（进程级，Activity 重建不会重开容器）；
  * - 桌面 / Web：`main()` 里、第一次组合之前；
  * - iOS：`MainViewController()` 里。
  *
- * 幂等：已经启动过就返回已有容器（Xcode 预览会重复调入口，重复 startKoin 会抛异常）。
- *
- * 为什么不用 `GlobalContext.getOrNull()`：那是平台源集里的对象，koin-core 的 commonMain
- * 没有它，common 代码引用会 "Unresolved reference"。跨平台唯一入口是 `KoinPlatformTools`。
+ * 幂等（Xcode 预览会重复调入口），所以宿主侧不用自己判重。
  */
-fun startBrickKoin(declaration: KoinAppDeclaration = {}): Koin {
-    KoinPlatformTools.defaultContext().getOrNull()?.let { return it }
+fun startBrickKoin(declaration: KoinAppDeclaration = {}): Koin =
+    brickStart(baseUrl = BASE_URL, modules = brickModules, declaration = declaration)
 
-    val koin = startKoin {
-        modules(brickModules)
-        declaration()
-    }.koin
-
-    // 只在这一处安装日志：分散到各宿主，四个平台迟早有一个漏了，线上就把敏感值打进日志
-    BrickLog.install(platformLogger())
-
-    return koin
-}
+/**
+ * `@Preview` 用的容器内容：和 [startBrickKoin] 一致，只是 `buildInfo` 显式给。
+ *
+ * 预览没有 `Application.onCreate`，容器里没有 `Context`，让 Android 版 `platformBuildInfo()`
+ * 去查 `PackageManager` 会直接失败——所以预览必须绕开那次平台探测。
+ */
+fun previewModules(): List<Module> =
+    brickBootModules(baseUrl = BASE_URL, buildInfo = BuildInfo("preview", 0L, isDebug = true)) + brickModules

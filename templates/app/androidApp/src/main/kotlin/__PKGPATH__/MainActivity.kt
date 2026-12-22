@@ -6,7 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
-import __APP_ID__.di.brickModules
+import __APP_ID__.di.previewModules
 import org.koin.compose.KoinApplication
 
 class MainActivity : ComponentActivity() {
@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
 @Preview
 @Composable
 fun AppAndroidPreview() {
-    KoinApplication(application = { modules(brickModules) }) {
+    KoinApplication(application = { modules(previewModules()) }) {
         App()
     }
 }
