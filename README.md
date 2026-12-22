@@ -193,12 +193,46 @@ CENTRAL_USERNAME=xxx CENTRAL_PASSWORD=yyy scripts/publish-central.sh
 **没有 `iosX64`**——`org.jetbrains.androidx.lifecycle` 的 iosX64 变体在 Maven 是 404，
 Intel 模拟器用户用不了。
 
+#### 模块 × 平台覆盖
+
+16 个库模块（外加不进构建的 `_brick` 模板）全部声明了 `android` / `iosArm64` / `iosSimulatorArm64` / `jvm` / `wasmJs`，
+唯一的例外是 `brick_db` 没有 `js`（理由见下一节）。`jvm` 一份代码同时是 macOS / Linux / Windows 桌面。
+
+| 模块               | Android | iOS | 桌面 | Web (js) | Web (wasmJs) |
+|--------------------|---------|-----|------|----------|--------------|
+| `brick_boot`       | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_config`     | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_datastore`  | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_db`         | ✓       | ✓   | ✓    | —        | ✓            |
+| `brick_file`       | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_foundation` | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_image`      | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_log`        | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_network`    | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_page`       | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_repo`       | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_secrets`    | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_session`    | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_storage`    | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_ui`         | ✓       | ✓   | ✓    | ✓        | ✓            |
+| `brick_vm`         | ✓       | ✓   | ✓    | ✓        | ✓            |
+
+验证口径：`./gradlew compileKotlinWasmJs` 在 Linux / CI 上覆盖全部 16 个模块 + `apps/*`；
+`iosArm64` / `iosSimulatorArm64` 只能在 macOS 上编译（Kotlin/Native 的 Apple 目标需要 Xcode 工具链），
+所以 iOS 那一列的 ✓ 表示"源码与依赖齐备"，实际编译必须在 mac 上跑一次。
+
 ### `brick_db` 的两条平台限制
 
 都来自上游产物，不是本仓库的取舍：
 
-- **没有 `js` 目标，只有 `wasmJs`**：`sqlx4k-sqlite` 只发 `wasm-js`，不发 `js`。依赖它的模块
-  若仍保留 `js` 目标，只能把 db 用法放进 `wasmJsMain`。
+- **没有 `js` 目标，只有 `wasmJs`**：`sqlx4k-sqlite` 只发 `wasm-js`，不发 `js`。
+  **一旦某个模块依赖 `brick_db`，这个模块就必须删掉 `js { }` 目标**——`commonMain` 里对
+  `brick_db` 的依赖在 `js` 变体上无解，`kotlinNpmInstall` 会报 `No matching variant`
+  （`apps/baby` 就踩过这个坑）。新建 App 的模板默认 `js` + `wasmJs` 双开（不接 db 时两者都能跑），
+  接 db 时把 `js` 删掉、只留 `wasmJs`。
+- **浏览器里没有文件加密**：`sqlx4k-sqlite-cipher`（SQLCipher）不发 wasm，web 走官方
+  `@sqlite.org/sqlite-wasm` + OPFS，库文件是明文、`passphrase` 被忽略。用 `brickDatabaseEncryption`
+  查询能力，别在 UI 上假装"浏览器也加密"。
 - **浏览器里没有文件加密**：`sqlx4k-sqlite-cipher`（SQLCipher）不发 wasm，web 走官方
   `@sqlite.org/sqlite-wasm` + OPFS，库文件是明文、`passphrase` 被忽略。用 `brickDatabaseEncryption`
   查询能力，别在 UI 上假装"浏览器也加密"。
