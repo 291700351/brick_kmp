@@ -79,7 +79,7 @@ brick_page       页面骨架：一次性事件 + 分页列表 + 一屏拼装（
 发布到本地仓库，先确认能当依赖用：
 
 ```bash
-./gradlew publish        # 产物在 build/maven-repo
+./gradlew publishLocalRepo        # 产物在 build/maven-repo
 ```
 
 消费端 `settings.gradle.kts`：
@@ -120,22 +120,49 @@ fun OrderScreen(vm: OrderViewModel) {
 
 ### 发布
 
-版本号只有一处：`gradle.properties` 的 `brick.version`。`./gradlew publish` 出到
-`build/maven-repo`。发布配置（坐标 / pom / 仓库）全部收在
-`build-logic/src/main/kotlin/brick.publishing.gradle.kts` 这一个约定插件里，
-模块只要 `plugins { id("brick.publishing") }`。要发 Maven Central，就改那个文件的
-`repositories` 里的地址，凭证走属性，别提交进仓库。
+版本号只有一处：`gradle.properties` 的 `brick.version`。发布配置（坐标 / pom / sources / javadoc / 签名 / 仓库）全在
+`build-logic/src/main/kotlin/brick.publishing.gradle.kts` 这一个约定插件里，库模块只要
+`plugins { id("brick.publishing") }`，自己不用写任何发布代码。三条出口共用同一套产物，不会出现“本地能跑、Central 打回”。
 
-远程仓库按需开启，凭证一律走属性：
+**1. 本地验证（每次改库都该先跑）**
 
 ```bash
-./gradlew publish \
-  -Pbrick.repo.url=https://maven.pkg.github.com/OWNER/REPO \
-  -Pbrick.repo.username=<user> \
-  -Pbrick.repo.password=$TOKEN
+./gradlew publishLocalRepo          # 全部库模块 → build/maven-repo
+./gradlew bundleCentralRepo         # 顺手检查东西齐不齐：build/distributions/brick-kmp-<version>.zip
 ```
 
-每个 JVM 产物都会带 `-sources.jar`（Central 的硬要求）。
+产物里每个模块都有 `.pom` / `.jar` / `-sources.jar` / `-javadoc.jar` / `.module`，配了密钥还会多一圈 `.asc`。
+`-javadoc.jar` 里只有 manifest 说明（API 文档以源码 KDoc 为准）——Central 只校验产物在不在，用 Dokka 换一份 HTML 不值得多装一整套插件。
+
+**2. GitHub Packages（内部 / 私有依赖）**
+
+```bash
+export GITHUB_TOKEN=ghp_xxx        # 需要 write:packages
+./gradlew publish -Pbrick.repo.github=true
+```
+
+**3. Maven Central（Portal bundle）**
+
+```bash
+# 签名密钥只从环境变量/属性来，绝不进仓库
+export BRICK_SIGNING_KEY="$(gpg --armor --export-secret-keys <KEYID>)"
+export BRICK_SIGNING_PASSWORD=<口令>        # 密钥有口令才设；无口令的密钥不设也行，插件会按空串处理
+
+# Portal 的 User Token（central.sonatype.com → 账号 → Generate User Token），不是登录密码
+CENTRAL_USERNAME=xxx CENTRAL_PASSWORD=yyy scripts/publish-central.sh
+```
+
+脚本做的事就三步：`bundleCentralRepo` → 检查版本不是 SNAPSHOT、签名密钥在 → `curl -F bundle=@... /api/v1/publisher/upload?publishingType=AUTO_RELEASE`。
+`AUTO_RELEASE` 校验通过后自动发布，失败会返回具体是哪条要求没过。
+
+第一次发布前还要在 Portal 认领 namespace `io.github.lee.brick.kmp`（按 `291700351` 这个 GitHub 用户名验证）。
+
+**注意事项**
+
+- `-Pbrick.version=0.1.1-SNAPSHOT` 只能发本地或私服，Central 不收 snapshot（插件会打一行提示）。
+- 没配签名密钥时 `publish` 照常可用，只是没有 `.asc`；那时候别指望 Central 能过。
+- 自建 Nexus / 公司私服：`-Pbrick.repo.url=... -Pbrick.repo.username=... -Pbrick.repo.password=...`。
+
 
 ### 兼容矩阵
 
