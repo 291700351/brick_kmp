@@ -1,5 +1,6 @@
 package io.github.lee.brick.kmp.secrets
 
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
@@ -10,7 +11,6 @@ import platform.CoreFoundation.CFDictionaryAddValue
 import platform.CoreFoundation.CFDictionaryCreateMutable
 import platform.CoreFoundation.CFDictionaryRef
 import platform.CoreFoundation.CFRelease
-import platform.CoreFoundation.CFStringRef
 import platform.CoreFoundation.CFTypeRef
 import platform.CoreFoundation.CFTypeRefVar
 import platform.CoreFoundation.kCFBooleanTrue
@@ -52,7 +52,7 @@ import platform.Security.kSecValueData
  * 内存管理：`CFDictionary` 的 key/value callbacks 是 `kCFType*`，会 retain 我们塞进去的对象，
  * 所以函数末尾统一 `CFRelease` 自己 retain 的那批（`refs` 列表），字典本身也在列表里。
  */
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 class KeychainSecretStore(private val namespace: String = "brick") : SecretStore {
 
     override suspend fun getString(key: String): String? = memScoped {
@@ -68,7 +68,9 @@ class KeychainSecretStore(private val namespace: String = "brick") : SecretStore
         val status = SecItemCopyMatching(query, result.ptr)
         val value = if (status == errSecSuccess) {
             (CFBridgingRelease(result.value) as? NSData)
-                ?.let { NSString.create(data = it, encoding = NSUTF8StringEncoding) as String? }
+                // NSString 不是 String 的父类型，`as String?` 在 Kotlin/Native 里永远不会成立
+                // （编译期就会警告"cast only succeeds when the expression is null"），必须 toString()
+                ?.let { NSString.create(data = it, encoding = NSUTF8StringEncoding)?.toString() }
         } else {
             null
         }
@@ -109,18 +111,20 @@ class KeychainSecretStore(private val namespace: String = "brick") : SecretStore
 
 /* ---------- CoreFoundation 桥接小工具：都在 memScoped 里用，refs 负责统一释放 ---------- */
 
-@OptIn(ExperimentalForeignApi::class)
-private fun MutableList<CFTypeRef?>.cfString(value: String): CFStringRef? =
-    (CFBridgingRetain(value as NSString) as CFStringRef?).also { add(it) }
+// `value as NSString` 在 Kotlin/Native 里是永远不成立的 cast（String 和 NSString 在类型系统里无关，
+// 只在 ObjC 边界自动桥接），运行时会抛 ClassCastException——所以必须显式 create 出 NSString。
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+private fun MutableList<CFTypeRef?>.cfString(value: String): CFTypeRef? =
+    CFBridgingRetain(NSString.create(string = value)).also { add(it) }
 
-@OptIn(ExperimentalForeignApi::class)
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 private fun MutableList<CFTypeRef?>.cfData(value: String): CFTypeRef? {
-    val data = (value as NSString).dataUsingEncoding(NSUTF8StringEncoding)
+    val data = NSString.create(string = value).dataUsingEncoding(NSUTF8StringEncoding)
     return CFBridgingRetain(data).also { add(it) }
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun MutableList<CFTypeRef?>.dict(vararg pairs: Pair<CFStringRef?, CFTypeRef?>): CFDictionaryRef? {
+private fun MutableList<CFTypeRef?>.dict(vararg pairs: Pair<CFTypeRef?, CFTypeRef?>): CFDictionaryRef? {
     val dict = CFDictionaryCreateMutable(
         null,
         pairs.size.convert(),
