@@ -77,4 +77,4 @@ val appModule = module {
  * 接真后端时：把这个地址换成真地址，`appModule` 里两个 `createMockClient(...)` 换成
  * `createHttpClient(tokenProvider = ...)`，`MockClient.kt` / `DemoBackend.kt` 删掉。
  */
-private const val DEMO_BASE_URL: String = "http://mock.brick.local"
+internal const val DEMO_BASE_URL: String = "http://mock.brick.local"

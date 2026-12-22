@@ -1,10 +1,16 @@
 package io.github.lee.kmp.apps.brick.demo
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -13,8 +19,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.lee.brick.kmp.image.BrickImage
 import io.github.lee.brick.kmp.page.PagingPage
 import io.github.lee.brick.kmp.ui.theme.BrickTheme
 import org.koin.compose.viewmodel.koinViewModel
@@ -58,16 +66,49 @@ fun DemoScreen(
             modifier = Modifier.fillMaxSize().padding(inner),
             key = { it.id },
         ) { item ->
+            DemoRow(item = item, onClick = { onOpenDetail(item.id) })
+        }
+    }
+}
+
+/**
+ * 一行：封面 + 标题 + id。
+ *
+ * 封面**故意不给 `loading` / `error` 槽位**：不传槽位时 [BrickImage] 走普通 `AsyncImage`，
+ * 不会为每张图开一层 subcomposition——列表里滚动时这个差别很实在。占位改用
+ * `Modifier.background(...)`（纯色底，不进组合树），图还没到就是一块色块。
+ *
+ * `coverUrl` 是 `DemoBackend` 里现拼的 PNG，请求走的也是**同一个** HttpClient（MockEngine），
+ * 所以这一屏同时验证了"图片与接口共用引擎"和磁盘缓存：第二页回来时 URL 相同，直接命中缓存。
+ */
+@Composable
+private fun DemoRow(item: DemoItem, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(
+                horizontal = BrickTheme.spacing.screenEdge,
+                vertical = BrickTheme.spacing.listItemVertical,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        BrickImage(
+            model = item.coverUrl,
+            contentDescription = item.title,
+            modifier = Modifier
+                .size(64.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, shape),
+            clip = shape,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = item.title, style = MaterialTheme.typography.bodyMedium)
             Text(
-                text = item.title,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenDetail(item.id) }
-                    .padding(
-                        horizontal = BrickTheme.spacing.screenEdge,
-                        vertical = BrickTheme.spacing.listItemVertical,
-                    ),
+                text = "id=${item.id}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

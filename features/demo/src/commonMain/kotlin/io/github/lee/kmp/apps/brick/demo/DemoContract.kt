@@ -12,6 +12,11 @@ import kotlinx.serialization.Serializable
 data class DemoItem(
     val id: String,
     val title: String,
+    /**
+     * 封面地址。给默认值是为了**旧响应还能解**：后端某个环境少下发这个字段时，
+     * 列表退化成"没有封面"，而不是整页 `SerializationException`。
+     */
+    val coverUrl: String = "",
 )
 
 /** 分页信封的 data 段。`nextCursor == null` 表示没有下一页。 */

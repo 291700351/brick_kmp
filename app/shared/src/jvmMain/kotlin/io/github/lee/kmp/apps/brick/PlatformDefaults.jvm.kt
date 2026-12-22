@@ -16,5 +16,7 @@ actual fun platformDefaults(): PlatformDefaults {
     return PlatformDefaults(
         secretStore = FileSecretStore(directory = File(dirs.files.toString()), namespace = "brick-demo"),
         buildInfo = BuildInfo(versionName = "0.1.0-demo", versionCode = 1L, isDebug = true),
+        // ~/.brick-demo/cache，与 secrets 同一个 AppDirs（brick_file 的三件套）
+        cacheDir = dirs.cache.toString(),
     )
 }

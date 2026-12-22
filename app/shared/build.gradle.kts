@@ -69,6 +69,8 @@ kotlin {
             api(project(":core"))
             // BrickTheme 在设计系统层（packages/brick_ui），feature 也用同一份，不能放 app 里
             implementation(project(":brick_ui"))
+            // 图片：AppRoot 里装一次 BrickImageProvider，列表页用 BrickImage
+            implementation(project(":brick_image"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)

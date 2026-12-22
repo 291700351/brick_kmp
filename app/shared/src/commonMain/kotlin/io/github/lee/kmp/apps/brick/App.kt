@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import io.github.lee.brick.kmp.image.BrickImageConfig
+import io.github.lee.brick.kmp.image.BrickImageProvider
 import io.github.lee.brick.kmp.session.Session
 import io.github.lee.brick.kmp.session.SessionState
 import io.github.lee.brick.kmp.ui.theme.BrickTheme
@@ -25,6 +27,7 @@ import io.github.lee.kmp.apps.brick.navigation.AppNavHost
 import io.github.lee.kmp.apps.brick.navigation.AppRoutes
 import io.github.lee.kmp.apps.brick.navigation.NavControllerNavigator
 import io.github.lee.kmp.apps.brick.ui.HomeScreen
+import io.ktor.client.HttpClient
 import org.koin.compose.koinInject
 
 /**
@@ -70,20 +73,48 @@ fun App() {
 @Composable
 internal fun AppRoot() {
     BrickTheme {
-        val session = koinInject<Session>()
-        val state by session.state.collectAsState()
+        // 全局能力在这里装完就往下传：主题 + 图片加载器。登录态决定"画哪棵树"，那是 AppSession 的事。
+        //
+        // 图片加载器放在**整棵树的最外层**：`SingletonImageLoader.setSafe` 只生效一次，
+        // 放在登录页或主界面里都会随退出登录 / 重建被反复设置，内存缓存和进行中的请求跟着丢。
+        val platform = koinInject<PlatformDefaults>()
+        val http = koinInject<HttpClient>()
 
-        // 启动读一次本地登录态。restore() 幂等：重组 / Activity 重建重复调也不会反复读 Keystore
-        LaunchedEffect(session) { session.restore() }
-
-        // 先取成局部变量再 when：`state` 是委托属性（by collectAsState()），直接在里面智能转换不成立
-        when (val current = state) {
-            SessionState.Unknown -> BootScreen()
-            // 带上退出原因：刷新被后端拒绝（EXPIRED）或被踢（REVOKED）时，登录页要解释一句，
-            // 否则用户只会觉得"我明明登录着，怎么突然回登录页了"
-            is SessionState.LoggedOut -> LoginScreen(reason = current.reason)
-            is SessionState.LoggedIn -> MainScaffold()
+        BrickImageProvider(
+            // cacheDir 来自平台（Android cacheDir / iOS 临时目录 / 桌面 ~/.brick-demo/cache，web 为 null）
+            config = remember(platform) {
+                BrickImageConfig(cacheDir = platform.cacheDir, crossfadeMillis = 150)
+            },
+            // 和业务请求是**同一个** HttpClient 实例：同一套引擎、超时、代理、证书、日志，
+            // 图片和接口不会各说各话（"接口能过、图片 403"就是分开两套网络栈造成的）
+            httpClient = http,
+        ) {
+            AppSession()
         }
+    }
+}
+
+/**
+ * 登录态 → 三棵树（首帧转圈 / 登录页 / 主壳）。
+ *
+ * 单独一个函数是因为 [AppRoot] 现在只负责"装全局能力"，把登录态分支留在里面会让
+ * 两种关注点混在一个函数里，也会让 provider 那段无谓地缩进一层。
+ */
+@Composable
+private fun AppSession() {
+    val session = koinInject<Session>()
+    val state by session.state.collectAsState()
+
+    // 启动读一次本地登录态。restore() 幂等：重组 / Activity 重建重复调也不会反复读 Keystore
+    LaunchedEffect(session) { session.restore() }
+
+    // 先取成局部变量再 when：`state` 是委托属性（by collectAsState()），直接在里面智能转换不成立
+    when (val current = state) {
+        SessionState.Unknown -> BootScreen()
+        // 带上退出原因：刷新被后端拒绝（EXPIRED）或被踢（REVOKED）时，登录页要解释一句，
+        // 否则用户只会觉得"我明明登录着，怎么突然回登录页了"
+        is SessionState.LoggedOut -> LoginScreen(reason = current.reason)
+        is SessionState.LoggedIn -> MainScaffold()
     }
 }
 

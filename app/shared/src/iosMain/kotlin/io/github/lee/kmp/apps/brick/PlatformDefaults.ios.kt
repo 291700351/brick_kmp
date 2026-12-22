@@ -3,6 +3,7 @@ package io.github.lee.kmp.apps.brick
 import io.github.lee.brick.kmp.config.BuildInfo
 import io.github.lee.brick.kmp.secrets.KeychainSecretStore
 import platform.Foundation.NSBundle
+import platform.Foundation.NSTemporaryDirectory
 
 /**
  * iOS：token 走 Keychain，版本号读 `Info.plist`。
@@ -24,5 +25,8 @@ actual fun platformDefaults(): PlatformDefaults {
             versionCode = versionCode ?: 1L,
             isDebug = true,
         ),
+        // iOS 的临时目录同样由系统回收；App 自己的 Caches 目录要 Bookmark 才能拿，
+        // demo 不需要那种持久性
+        cacheDir = NSTemporaryDirectory(),
     )
 }

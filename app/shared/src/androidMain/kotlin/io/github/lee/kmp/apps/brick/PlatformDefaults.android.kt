@@ -25,5 +25,7 @@ actual fun platformDefaults(): PlatformDefaults {
             versionCode = packageInfo.versionCode.toLong(),
             isDebug = debuggable,
         ),
+        // 系统会自己清理 cacheDir（空间不足时），正合"图片可再生"的语义
+        cacheDir = context.cacheDir.absolutePath,
     )
 }

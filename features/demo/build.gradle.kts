@@ -60,6 +60,8 @@ kotlin {
             api(project(":brick_vm"))
             api(project(":brick_page"))
             api(project(":brick_ui"))
+            // 列表封面用 BrickImage（Coil 3 薄封装），图片走 app 注入的同一个 HttpClient
+            api(project(":brick_image"))
 
             // HttpClient 由 app 注入，这里只用到类型与 HttpRequestBuilder
             api(libs.ktor.client.core)

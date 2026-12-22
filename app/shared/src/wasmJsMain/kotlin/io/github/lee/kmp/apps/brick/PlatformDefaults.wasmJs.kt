@@ -11,4 +11,6 @@ import io.github.lee.brick.kmp.config.BuildInfo
 actual fun platformDefaults(): PlatformDefaults = PlatformDefaults(
     secretStore = InMemorySecretStore(),
     buildInfo = BuildInfo(versionName = "0.1.0-demo", versionCode = 1L, isDebug = true),
+    // 浏览器没有可写文件系统：brick_image 的 web actual 拿到 null 就只做内存缓存
+    cacheDir = null,
 )

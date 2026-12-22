@@ -58,7 +58,10 @@ class DemoBackend {
             REFRESH_PATH -> refresh(scope, request)
             ME_PATH -> me(scope, request)
             ITEMS_PATH -> items(scope, request)
-            else -> scope.respondJson(jsonError(404, "mock 后端没有这个路由：$path"), HttpStatusCode.NotFound)
+            else -> when {
+                path.startsWith(COVER_PATH_PREFIX) -> cover(scope, path)
+                else -> scope.respondJson(jsonError(404, "mock 后端没有这个路由：$path"), HttpStatusCode.NotFound)
+            }
         }
 
     //== 三个认证接口 =========================================================
@@ -146,6 +149,23 @@ class DemoBackend {
 
     private fun items(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData =
         scope.respondJson(if (request.url.parameters["cursor"] == null) PAGE_ONE else PAGE_TWO)
+
+    /**
+     * 演示封面：**图片字节真的从 MockEngine 里出来**，不是本地资源。
+     *
+     * 这一点是这张补丁的重点：`BrickImageProvider` 拿到的是业务 HttpClient，
+     * 所以请求走的是和 `/demo/items` 完全相同的引擎、同样的超时/日志/401 逻辑，
+     * 图也真的会进 Coil 的磁盘缓存——换成真后端时只需换 `createHttpClient(...)`，别的都不用动。
+     *
+     * 不认识的 id 也给一张图（按 id 取色），演示不需要 404 分支。
+     */
+    private fun cover(scope: MockRequestHandleScope, path: String): HttpResponseData =
+        scope.respond(
+            content = DemoCover.png(path.removePrefix(COVER_PATH_PREFIX).removeSuffix(PNG_SUFFIX)),
+            status = HttpStatusCode.OK,
+            // 真实后端这里还会带 Cache-Control / ETag；Coil 只看 body，演示从简
+            headers = headersOf(HttpHeaders.ContentType, "image/png"),
+        )
 
     /** 发一对新 token，并把旧的作废。 */
     private fun issue(): Issued {
@@ -255,6 +275,17 @@ private fun String.redacted(): String {
 }
 
 private const val TAG: String = "DemoBackend"
+
+/**
+ * 封面路由与地址。
+ *
+ * 为什么是文件级而不是 `DemoBackend` 的 companion：`PAGE_ONE` / `PAGE_TWO` 是文件级 `val`，
+ * 看不见 companion 成员；而"假服务器上的路径"本来就该和那两个响应常量写在一起。
+ * 地址前缀直接取 [DEMO_BASE_URL]，宿主换真后端时只改一处，列表里的封面跟着一起换。
+ */
+private const val COVER_PATH_PREFIX: String = "/demo/cover/"
+private const val PNG_SUFFIX: String = ".png"
+private val COVER_URL_BASE: String = "$DEMO_BASE_URL$COVER_PATH_PREFIX"
 private const val REDACTED: String = "***"
 private const val REDACT_PLAIN_LIMIT: Int = 120
 
@@ -286,26 +317,26 @@ private fun jsonError(code: Int, msg: String): String = buildJsonObject {
     put("data", JsonNull)
 }.toString()
 
-private const val PAGE_ONE: String = """
+private val PAGE_ONE: String = """
 {"code":0,"msg":"ok","data":{"items":[
-  {"id":"1","title":"第一条 · 点我进详情"},
-  {"id":"2","title":"第二条 · 再往下拉会加载更多"},
-  {"id":"3","title":"第三条"},
-  {"id":"4","title":"第三条"},
-  {"id":"5","title":"第三条"},
-  {"id":"6","title":"第三条"},
-  {"id":"7","title":"第三条"},
-  {"id":"8","title":"第三条"},
-  {"id":"9","title":"第三条"},
-  {"id":"10","title":"第三条"},
-  {"id":"11","title":"第三条"},
-  {"id":"12","title":"第三条"}
+  {"id":"1","title":"第一条 · 点我进详情","coverUrl":"${COVER_URL_BASE}1.png"},
+  {"id":"2","title":"第二条 · 再往下拉会加载更多","coverUrl":"${COVER_URL_BASE}2.png"},
+  {"id":"3","title":"第三条 · 封面各自不同色","coverUrl":"${COVER_URL_BASE}3.png"},
+  {"id":"4","title":"第四条","coverUrl":"${COVER_URL_BASE}4.png"},
+  {"id":"5","title":"第五条","coverUrl":"${COVER_URL_BASE}5.png"},
+  {"id":"6","title":"第六条","coverUrl":"${COVER_URL_BASE}6.png"},
+  {"id":"7","title":"第七条","coverUrl":"${COVER_URL_BASE}7.png"},
+  {"id":"8","title":"第八条","coverUrl":"${COVER_URL_BASE}8.png"},
+  {"id":"9","title":"第九条","coverUrl":"${COVER_URL_BASE}9.png"},
+  {"id":"10","title":"第十条","coverUrl":"${COVER_URL_BASE}10.png"},
+  {"id":"11","title":"第十一条","coverUrl":"${COVER_URL_BASE}11.png"},
+  {"id":"12","title":"第十二条 · 滚到底会加载第二页","coverUrl":"${COVER_URL_BASE}12.png"}
 ],"nextCursor":"2"}}
 """
 
-private const val PAGE_TWO: String = """
+private val PAGE_TWO: String = """
 {"code":0,"msg":"ok","data":{"items":[
-  {"id":"104","title":"第四条 · 第二页"},
-  {"id":"105","title":"第五条 · 到底了"}
+  {"id":"104","title":"第二页第一条 · 到底了","coverUrl":"${COVER_URL_BASE}104.png"},
+  {"id":"105","title":"第二页第二条 · 到底了","coverUrl":"${COVER_URL_BASE}105.png"}
 ]}}
 """

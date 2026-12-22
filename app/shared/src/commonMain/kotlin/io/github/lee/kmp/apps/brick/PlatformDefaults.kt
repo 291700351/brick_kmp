@@ -4,7 +4,7 @@ import io.github.lee.brick.kmp.config.BuildInfo
 import io.github.lee.brick.kmp.secrets.SecretStore
 
 /**
- * 一个 App 启动时各平台**唯一必须由宿主提供**的两样东西：敏感值存储、构建信息。
+ * 一个 App 启动时各平台**唯一必须由宿主提供**的几样东西：敏感值存储、构建信息、缓存目录。
  *
  * 为什么打包成一个类而不是两个 expect 函数：它们的构造参数都是平台专属的
  * （Android 要 `Context`、桌面要目录、iOS 走 Keychain、Web 没有安全存储），
@@ -17,6 +17,15 @@ import io.github.lee.brick.kmp.secrets.SecretStore
 class PlatformDefaults(
     val secretStore: SecretStore,
     val buildInfo: BuildInfo,
+    /**
+     * 图片磁盘缓存的目录（绝对路径）；`null` = 这个平台没有可写文件系统（web）。
+     *
+     * 为什么挤进这个类，而不是让 `App()` 自己拼：只有平台源集知道自己的缓存目录在哪
+     * （Android 是 `context.cacheDir`、iOS 是 `NSTemporaryDirectory()`、桌面来自 `brick_file`），
+     * 而 `brick_file` 的 `AppDirs` **没有跨平台统一工厂**（jvm / android / ios 各一个），
+     * common 侧拼不出来。平台参数已经集中在 `platformDefaults()` 这一个入口，多一项不多。
+     */
+    val cacheDir: String?,
 )
 
 /**
